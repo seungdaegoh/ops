@@ -12,13 +12,26 @@ A work that has just finished (or stopped), with its work_id and its plan item.
 The plan item's final status (`plan upsert`); the work outcome (`step end --outcome …`, if not yet done); a report if the owning extension requires one, in its own format.
 
 ## Commands
-1. Compare every `acceptance` line with what exists. Mark the item `completed` only when all are met.
-2. `step end <step> --outcome …` if the work is still open. Exit 1 means accounting is incomplete: repeat it.
-3. `step check` must show nothing open for this work.
-4. Show the completed status first, then the report. List unresolved follow-ups as plan items with `open_questions`.
+Read this procedure again after the work, even if you read it at the start, and take the steps one at a time: do not put them into one command.
+1. Compare every `acceptance` line with what exists.
+2. Find the leftovers. A leftover is anything the item names (its title, its source text) or the work turned up that was not done or is not covered by the acceptance. Meeting the acceptance does not make the rest done. First save each leftover as its own plan item: id `<item id>-F<n>`, status `planned`, with `open_questions`.
+3. Then `plan upsert` the item, `completed` only when every acceptance line is met, with `leftovers`: the ids from step 2, or `[]` when there is none. The program refuses a completed item that was run without it.
+4. `step end <step> --outcome … --report <path>` if the work is still open (exit 1 means accounting is incomplete: repeat it), then `step check` must show nothing open for this work.
+5. Finally write the report, in the user's language, with these four parts in this order, then show it:
+   - Criteria: each `acceptance` line and whether it is met.
+   - Done: what was done and what was not verified.
+   - Not done: every leftover with its plan item id, or "none".
+   - Evidence: the work id and the files.
+   Never describe a part that was not done as done.
+
+## Leftovers and approval
+Recording a leftover needs no approval; running it does. When there are leftovers, end the report by asking: "Shall I do <item id> (<title>) too?"
+- Yes: ask what shows it is done, save that answer as its `acceptance` in the user's own words, set it `ready`, and run it as its own work.
+- No: set it `cancelled` and do not run it.
+- No answer: leave it `planned` and do not run it.
 
 ## Ask the user when
-An acceptance line cannot be judged from the records, or a follow-up needs a decision before it can be planned.
+An acceptance line cannot be judged from the records, or there are leftovers (ask whether to do them, as above).
 
 ## Extension rules first
 An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Keep the owning extension's report format and closure rules.

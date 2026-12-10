@@ -45,6 +45,12 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None):
     if kind is None:
         print("release-ops: step %r is not declared by a cycle or by the user_time settings" % step, file=sys.stderr)
         return 1
+    if kind != "attended":      # talking about an item is how it gets cleared; running it needs that first
+        held = _not_cleared(ctx, tasks)
+        if held:
+            print("release-ops: not started. %s: ask the user whether to do it and what shows it is done, then save it as ready"
+                  % ", ".join("plan item %s is %s" % row for row in held), file=sys.stderr)
+            return 1
     timed = user_time.run(ctx, registry, "start" if kind == "attended" else "call", step, mode)
     messages = _say(timed)
     out = {"step": step, "kind": kind, "started": False, "work_id": None, "reused": False, "messages": messages}
@@ -62,6 +68,14 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None):
         out["messages"].append("work not recorded: the entrypoint %r is excluded by policy" % step)
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
+
+
+def _not_cleared(ctx, tasks):
+    """The named items of Core's own plan that must not run yet: (id, status)."""
+    if not tasks or plan_owner(ctx.config):
+        return []
+    status = {item["id"]: item["status"] for item in PlanStore(ctx).list()}
+    return [(task, status[task]) for task in tasks if status.get(task) in ("planned", "cancelled")]
 
 
 def _link_plan_items(ctx, work_id, tasks):

@@ -103,7 +103,7 @@ class PlanStoreTest(unittest.TestCase):
         at = datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)
         store.upsert({"id": "T-5", "title": "t", "status": "ready", "acceptance": ["a"]}, at)
         store.link_work("T-5", "W-1", at)
-        item = store.upsert({"id": "T-5", "title": "t", "status": "completed", "acceptance": ["a"]}, at)
+        item = store.upsert({"id": "T-5", "title": "t", "status": "completed", "acceptance": ["a"], "leftovers": []}, at)
         assert item["work_ids"] == ["W-1"]
         explicit = store.upsert({"id": "T-5", "title": "t", "status": "completed", "acceptance": ["a"], "work_ids": ["W-1", "W-2"]}, at)
         assert explicit["work_ids"] == ["W-1", "W-2"]      # what the caller passes is kept as given

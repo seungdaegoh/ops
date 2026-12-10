@@ -17,8 +17,9 @@ Close an open attended step (`step end talk`) before you start an autonomous ste
 1. `step begin <step> --task <item id>` prints `work_id`. Exit 3: the time limit is reached; save, tell the user when it reopens (the message says), and stop. Exit 4: ask the user to continue or stop; on continue run `time ack` and `step begin` again.
 2. Before every model call: `ledger gate --module <kind of request>`. Exit 1 (`allowed` false): do not make the call; record why, tell the user, stop this item.
 3. While working: `work checkpoint <work_id> --note "<what is done>"` after each meaningful part.
-4. When done: `plan upsert` the item as `completed` only if every `acceptance` line is met; otherwise keep it `in_progress` or `blocked` with `open_questions`.
-5. `step end <step> --outcome completed|failed|abandoned [--report <path>]`. Exit 1 means accounting is incomplete: say so and run the same command again later.
+4. When the work is done or stops, read `wrap-up-run` again and close it that way. It marks the item `completed` only when every `acceptance` line is met (otherwise `in_progress` or `blocked` with `open_questions`), records what is left, ends the step and writes the report.
+
+Never start an item that is `planned` or `cancelled`: the program refuses it. The user clears it first by choosing it and saying what shows it is done.
 
 ## Ask the user when
 The item has no `acceptance` and is not clear from the request; a call is refused by the gate and a smaller step could still help; repeating an action may duplicate an outside effect and its safety is unknown.

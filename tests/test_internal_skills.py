@@ -98,6 +98,19 @@ class SkillTextTest(unittest.TestCase):
         assert "read every internal skill in its row" in entry
         assert "A title is not a completion criterion" in entry
 
+    def test_a_run_is_closed_in_order_with_left_over_work_defined_and_a_fixed_report(self):
+        wrap = self.text("internal/wrap-up-run")
+        for words in ("Read this procedure again after the work", "leftovers", "was not done or is not covered by the acceptance",
+                      "Criteria", "Done", "Not done", "Evidence", "Shall I do"):
+            assert words in wrap, words
+        assert wrap.index("save each leftover") < wrap.index("`plan upsert` the item") < wrap.index("write the report")
+
+    def test_left_over_work_is_recorded_without_asking_and_run_only_when_cleared(self):
+        run, wrap, plan = self.text("internal/run"), self.text("internal/wrap-up-run"), self.text("internal/plan")
+        assert "Recording a leftover needs no approval; running it does" in wrap
+        assert "`planned` or `cancelled`" in run
+        assert "`cancelled`" in plan
+
     def test_the_first_plan_holds_every_item_of_the_source_list(self):
         assert "save every item it holds" in self.text("internal/plan")
 

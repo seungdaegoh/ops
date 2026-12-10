@@ -81,7 +81,9 @@ release-ops --root . skill internal             # Core's internal procedures; `s
 ```
 
 `step begin` exits 3 at a reached time limit and 4 near it (ask the person, `time ack`, begin again) and starts no work in
-both cases. `step end` closes the time even if the accounting fails (exit 1); running it again repeats only the accounting.
+both cases. An autonomous step is also refused (exit 1) for a plan item that is `planned` or `cancelled`: the user clears it
+first by choosing it and saying what shows it is done. Completing an item that was run requires `leftovers` in `plan upsert`:
+the ids of the plan items holding what was not done, or `[]`. `step end` closes the time even if the accounting fails (exit 1); running it again repeats only the accounting.
 `checkup` and `ledger sync` also list anything left open.
 
 ## What Core cannot see

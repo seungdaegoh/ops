@@ -50,6 +50,7 @@ class PlanStore:
                 updated = dict(item)
                 updated.setdefault("depends_on", [])
                 updated.setdefault("work_ids", list(prior.get("work_ids", [])) if prior else [])    # a link Core made survives a status change
+                self._check_leftovers(updated, prior, items)
                 updated["updated_at"] = at.isoformat()
                 if prior:
                     updated["revision"] = int(prior.get("revision", 1)) + 1
@@ -66,6 +67,21 @@ class PlanStore:
                 return updated
             finally:
                 unlock(lock)
+
+    @staticmethod
+    def _check_leftovers(item, prior, items):
+        """Completing an item that work ran on says what is left: ids of other plan items, or an empty list for nothing."""
+        if "leftovers" not in item and prior and prior.get("status") == item["status"] == "completed" and "leftovers" in prior:
+            item["leftovers"] = prior["leftovers"]
+        left = item.get("leftovers")
+        if left is None:
+            if item["status"] == "completed" and item["work_ids"] and not (prior and prior.get("status") == "completed"):
+                raise ValueError("completing a plan item that was run requires leftovers: the ids of the plan items "
+                                 "holding what was not done (save those first), or [] when nothing is left")
+            return
+        known = {row["id"] for row in items} - {item["id"]}
+        if not (isinstance(left, list) and all(isinstance(i, str) and i in known for i in left)):
+            raise ValueError("leftovers must be a list of ids of other plan items that exist; got %r" % (left,))
 
     def link_work(self, item_id, work_id, at):
         self.path.parent.mkdir(parents=True, exist_ok=True)

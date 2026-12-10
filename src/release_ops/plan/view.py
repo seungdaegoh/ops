@@ -29,6 +29,8 @@ def render_todo(items):
         if acceptance:
             lines.append("- Acceptance:")
             lines.extend("  - %s" % value for value in acceptance)
+        if item.get("leftovers"):
+            lines.append("- Left over: %s" % ", ".join(item["leftovers"]))
         if item.get("open_questions"):
             lines.append("- Open questions:")
             lines.extend("  - %s" % value for value in item["open_questions"])
