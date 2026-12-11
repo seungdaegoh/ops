@@ -114,6 +114,10 @@ class SkillTextTest(unittest.TestCase):
     def test_the_first_plan_holds_every_item_of_the_source_list(self):
         assert "save every item it holds" in self.text("internal/plan")
 
+    def test_an_answer_is_saved_as_the_whole_sentence(self):
+        for relative in ("talk", "internal/plan", "internal/request-intake", "internal/wrap-up-run"):
+            assert "the whole sentence, endings included" in self.text(relative), relative
+
     def test_a_title_is_not_a_completion_criterion_and_the_users_words_are_kept(self):
         for relative in ("internal/request-intake", "internal/plan"):
             assert "A title is not a completion criterion" in self.text(relative), relative

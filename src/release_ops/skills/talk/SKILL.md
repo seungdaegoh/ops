@@ -38,7 +38,7 @@ Sort the request into one intent. The internal skills run in the order shown. `j
 
 ## 3. Common rules
 
-- Criteria: completion criteria come from the source or from the user's own words. A title is not a completion criterion: when an item is to run and none is given, ask the user, and do not run it until they answer.
+- Criteria: completion criteria come from the source or from the user's own words. A title is not a completion criterion: when an item is to run and none is given, ask the user, and do not run it until they answer. Save a user's answer as the whole sentence, endings included: copy it, do not shorten it into a note or change how it ends.
 - Limits: never ask the user to set limits. Show those in force and go on. Before every AI call run `ledger gate --module <kind>`; if it refuses, do not make the call. Usage is collected automatically; never ask for token totals.
 - Work: one work record per unit of work, linked to the plan item (`step begin … --task <id>`, `step end`). Plan, work and attempt history stay linked by stable IDs.
 - Approval: never run code, attach a stack or hand over a plan file without the user's approval of exactly what was shown.

@@ -26,7 +26,7 @@ Read this procedure again after the work, even if you read it at the start, and 
 
 ## Leftovers and approval
 Recording a leftover needs no approval; running it does. When there are leftovers, the report ends with one question: whether to do each of them (its item id and title) too. Ask it in the user's language. It is a question to the user like any other: the last line, written the way the host asks you to mark a question, with nothing after it, and the conversation is not finished until you have the answer or the user does not answer.
-- Yes: ask what shows it is done, save that answer as its `acceptance` in the user's own words, set it `ready`, and run it as its own work.
+- Yes: ask what shows it is done, save that answer as its `acceptance` (the whole sentence, endings included, copied and not shortened), set it `ready`, and run it as its own work.
 - No: set it `cancelled` and do not run it.
 - No answer: leave it `planned` and do not run it.
 

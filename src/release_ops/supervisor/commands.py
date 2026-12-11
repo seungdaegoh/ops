@@ -203,6 +203,9 @@ def _plan(ctx, args):
         return 2
     saved, view = save_plan_item(ctx, item)
     _print({"item": saved, "view": view})
+    if saved["status"] == "ready" and saved.get("acceptance"):
+        print("note: if this acceptance is the user's answer, it must be their whole sentence, endings included: compare it "
+              "character by character with what they wrote, and save it again if you shortened or changed it.", file=sys.stderr)
     if saved["status"] == "completed" and saved.get("leftovers"):
         print("note: end your report with one question asking whether to do %s too. It is a question to the user like any other: "
               "its own last line, in their language, written the way the host asks you to mark a question, then wait for the answer. "
