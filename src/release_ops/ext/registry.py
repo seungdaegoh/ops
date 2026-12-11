@@ -15,6 +15,7 @@ class Registry:
     def __init__(self):
         self.usage_sources = []
         self.span_sources = []
+        self.conversation_sources = []
         self.activation_checks = []
         self.watched_files = []
         self.status_sections = []
@@ -36,6 +37,9 @@ class Registry:
 
     def add_span_source(self, source):
         self.span_sources.append(source)
+
+    def add_conversation_source(self, source):
+        self.conversation_sources.append(source)
 
     def add_activation_check(self, check):
         self.activation_checks.append(check)

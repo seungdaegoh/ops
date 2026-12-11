@@ -78,6 +78,15 @@ class SpanSource(Protocol):
     def spans(self, ctx, low: datetime, high: datetime) -> list: ...       # [(start, end, kind)]
 
 
+class ConversationSource(Protocol):
+    """Optional: the AI turns of the person's conversations in this workspace. With a conversation log, person time follows
+    presence (a long pause counts one minute, release_ops.ledger.presence) instead of the wall clock."""
+    name: str
+
+    def turns(self, ctx, low: datetime, high: datetime) -> Optional[list]: ...
+    # [(start, end)] timezone-aware, overlapping [low, high]; None = this workspace has no conversation log
+
+
 class ActivationCheck(Protocol):
     name: str
 

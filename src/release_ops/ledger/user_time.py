@@ -10,10 +10,14 @@ person first, then `ack`), 3 = limit reached (save and leave), 1 = bad step, 2 =
   temporarily with a warning (the session is marked `granted`; `check` does not stop it); its `stop` (or a later stale close)
   clears the block, and if the limit still stands the next start is blocked again from its own time.
 - A day and a week reset like the usage budget (settings `reset`): the day runs reset.time to reset.time.
-- Every `start` or `call` charges `call_minutes`; a timed session is wall-clock from `start` to `stop`. A session that was
+- Every `start` or `call` charges `call_minutes`. A timed session is wall-clock from `start` to `stop`; a session that was
   never stopped is closed at the next `start` with 0 minutes (its end is unknown).
+- With a conversation log (registered `ConversationSource` plug-ins) a timed session follows presence instead
+  (release_ops.ledger.presence: a gap of `away_minutes` or more counts 1 minute and drops the AI turn before it), time another
+  session already charged is not charged again, and a session that was never stopped counts up to its last turn (0 with none).
 - Watched files (registered `WatchedFile` plug-ins): an step seals the file's sha256 when it ends; if the file differs at
-  the next `start`/`call`, something else changed it and `external_change_minutes` is charged once per change.
+  the next `start`/`call`, something else changed it and `external_change_minutes` is charged once per change. With a
+  conversation log the charge is the presence time of the conversation that ended with the change, never below that.
 - Activation checks (registered `ActivationCheck` plug-ins): when one says "not active" nothing is recorded or checked.
 - Step kinds come from settings (`attended`, `autonomous`, `manual_only`) and from registered cycles (`registry.cycles`).
 - Waiting time announced by a finished work (hook `work.accounted`) can be added with `add_wait` (idempotent by event id).
@@ -30,13 +34,15 @@ from pathlib import Path
 from release_ops.core import tz
 from release_ops.core.lock import lock_exclusive, replace_atomic, unlock
 from release_ops.ledger import ledger as led
+from release_ops.ledger import presence
 
 EXIT_LIMIT = 3
 EXIT_NEAR = 4
 DEFAULTS = {"daily_minutes": 90, "weekly_minutes": 420, "call_minutes": 1, "warn_before_minutes": 10,
             "attended": [], "autonomous": [], "manual_only": [], "external_change_minutes": 10,
             "folder": "user-time", "session_prefix": "user-", "id_prefix": "user",
-            "external_label": "external-change", "block_cooldown_minutes": None}   # id fragment and mode of a charge for a watched-file change
+            "external_label": "external-change", "block_cooldown_minutes": None,
+            "away_minutes": presence.DEFAULT_AWAY_MINUTES}   # id fragment and mode of a charge for a watched-file change
 
 MESSAGES = {
     "invalid": "%(step)s is not valid for %(cmd)s (attended: %(attended)s; autonomous: %(autonomous)s)",
@@ -51,6 +57,7 @@ MESSAGES = {
     "granted": "Time limit used up: %(reasons)s. The cooldown is over, so this step runs temporarily. The next start is blocked again "
                "while the limit stands. The daily limit reopens at %(next_day)s and the weekly limit at %(next_week)s.",
     "inactive": "user_time is inactive: %(reason)s",
+    "no_log": "note: conversation log unreadable (%(error)s); wall-clock rules used",
     "today": "today", "week": "this week",
 }
 
@@ -205,6 +212,20 @@ def _elapsed(session, now):
     return started, round(max((now - started).total_seconds() / 60, 0.0), 2)
 
 
+def _charged(events):
+    """The windows already charged, as (start, end) pairs. Calls and manual entries have no length."""
+    found = []
+    for e in events:
+        started, ended = datetime.fromisoformat(e["started"]), datetime.fromisoformat(e["ended"])
+        if ended > started:
+            found.append((started, ended))
+    return found
+
+
+def _presence_minutes(turns, covered, start, end, away):
+    return round(sum(presence.presence_minutes(turns, a, b, away) for a, b in presence.uncharged(covered, start, end)), 2)
+
+
 class Result:
     def __init__(self):
         self.code, self.out, self.err = 0, [], []
@@ -317,13 +338,49 @@ def run(ctx, registry, cmd, step=None, mode=None, minutes=None, note=None, setti
         store.append({"id": "%s:call:%s:%s" % (pre, step, stamp), "skill": step, "mode": "call", "started": stamp, "ended": stamp,
                       "minutes": s["call_minutes"], "stale": False})
 
+    def conversation(low, high):
+        """AI turns overlapping [low, high], or None when no source has a conversation log (or one cannot be read)."""
+        found, has_log = [], False
+        for source in registry.conversation_sources:
+            try:
+                turns = source.turns(ctx, low, high)
+            except Exception as e:  # noqa: BLE001  recording must not fail because a log cannot be read
+                res.err.append(m["no_log"] % {"error": "%s: %s" % (type(e).__name__, e)})
+                return None
+            if turns is not None:
+                found, has_log = found + list(turns), True
+        return found if has_log else None
+
     def record(sess, stale=False):
         started, mins = _elapsed(sess, now)
         mins = 0.0 if stale else mins
-        store.append({"id": "%s:%s:%s" % (pre, step, sess["started"]), "skill": step, "mode": sess.get("mode"), "started": sess["started"],
-                      "ended": stamp, "minutes": mins, "stale": stale})
+        event = {"id": "%s:%s:%s" % (pre, step, sess["started"]), "skill": step, "mode": sess.get("mode"), "started": sess["started"],
+                 "ended": stamp, "minutes": mins, "stale": stale}
+        turns = conversation(started, now)
+        if turns is not None:
+            until = now
+            if stale:   # never stopped: its end is the last turn that is known
+                until = min(max((e for _, e in turns), default=started), now)
+            mins = _presence_minutes(turns, _charged(store.events()), started, until, s["away_minutes"]) if until > started else 0.0
+            event.update(minutes=mins, basis="conversation turns")
+        store.append(event)
         store.session_path(step).unlink(missing_ok=True)
         return mins
+
+    def change_charge(path, seal, floor):
+        """Minutes for one change made outside the attended steps: the conversation that ended with it, never below `floor`."""
+        try:
+            sealed_at = datetime.fromisoformat(seal["sealed_at"])
+            change_at = datetime.fromtimestamp(os.stat(path).st_mtime).astimezone()
+        except (KeyError, TypeError, ValueError, OSError):
+            return floor
+        if not sealed_at < change_at <= now:   # an older file time (a checkout) or a pinned clock: judge at detection
+            change_at = now
+        turns = conversation(sealed_at, change_at)
+        block = presence.conversation_block(turns, change_at, s["away_minutes"]) if turns else None
+        if block is None:
+            return floor
+        return max(floor, _presence_minutes(turns, _charged(store.events()), block, change_at, s["away_minutes"]))
 
     def check_watched():
         mins = s.get("external_change_minutes") or 0
@@ -334,9 +391,10 @@ def run(ctx, registry, cmd, step=None, mode=None, minutes=None, note=None, setti
                     store.seal(path, step, now)
                 continue
             if mins:
+                charge = change_charge(path, seal, mins)
                 store.append({"id": "%s:%s:%s" % (pre, s["external_label"], digest), "skill": step, "mode": "external-" + s["external_label"].replace("external-", ""), "started": stamp,
-                              "ended": stamp, "minutes": mins, "stale": False, "note": m["external_note"] % {"path": path}})
-                res.err.append(m["external"] % {"path": Path(path).name, "minutes": mins})
+                              "ended": stamp, "minutes": charge, "stale": False, "note": m["external_note"] % {"path": path}})
+                res.err.append(m["external"] % {"path": Path(path).name, "minutes": charge})
             store.seal(path, step, now)
 
     def seal_all():

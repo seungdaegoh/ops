@@ -96,9 +96,18 @@ Core counts what passes through its commands. It does not watch the agent, so th
 - **A work that was cut off** — until `work recover --apply`, `step check` lists it; after that it is closed as
   `interrupted` and its AI time is not added to the ledger.
 - **An attended step that was never ended** — `step check` lists it, but the next start closes it with 0 minutes, so only
-  the call minutes remain.
+  the call minutes remain. With a conversation log it counts up to the last turn instead (below).
 
 A clock that is in a week before the ledger's week is refused (exit 2) and nothing is written.
+
+## Person time from conversation logs
+
+By default an attended step costs its wall-clock time. List `release_ops.extensions.conversation_logs` in `"extensions"` to
+count the time the person was there instead, from the turn times in the logs Claude Code and Codex write for this project.
+A pause of `user_time.away_minutes` (default 10) or more counts 1 minute and drops the AI turn just before it. Time already
+charged by another step is not charged twice, a step that was never ended counts up to its last turn, and a change to a
+watched file made outside the steps costs the conversation that ended with it (never below `external_change_minutes`).
+Without a log for the project the wall-clock rules stay.
 
 ## Attaching a library
 
