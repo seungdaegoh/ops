@@ -86,6 +86,9 @@ first by choosing it and saying what shows it is done. Completing an item that w
 the ids of the plan items holding what was not done, or `[]`. `step end` closes the time even if the accounting fails (exit 1); running it again repeats only the accounting.
 `checkup` and `ledger sync` also list anything left open.
 
+A new plan item must carry the id your source list writes for it: when a list line starts with an identifier and the item's
+title starts that line, `plan upsert` refuses a changed copy of the identifier.
+
 ## What Core cannot see
 
 Core counts what passes through its commands. It does not watch the agent, so these go uncounted and no warning is raised:

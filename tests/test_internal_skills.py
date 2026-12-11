@@ -101,7 +101,7 @@ class SkillTextTest(unittest.TestCase):
     def test_a_run_is_closed_in_order_with_left_over_work_defined_and_a_fixed_report(self):
         wrap = self.text("internal/wrap-up-run")
         for words in ("Read this procedure again after the work", "leftovers", "was not done or is not covered by the acceptance",
-                      "Criteria", "Done", "Not done", "Evidence", "Shall I do"):
+                      "Criteria", "Done", "Not done", "Evidence", "one question: whether to do each of them"):
             assert words in wrap, words
         assert wrap.index("save each leftover") < wrap.index("`plan upsert` the item") < wrap.index("write the report")
 

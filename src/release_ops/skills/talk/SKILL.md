@@ -52,4 +52,4 @@ Sort the request into one intent. The internal skills run in the order shown. `j
 
 ## 5. Finishing
 
-Show the status first, then the report. Report every `warning:` line the commands printed. If the required cycle or collector is unavailable, say so and continue only with the Core-only behaviour the user asked for. Then `step end talk` if it is still open.
+Show the status first, then the report. Report every `warning:` line the commands printed. The reply is for the user: it never names a command, an internal skill or a check, and a question to the user is its last line, written the way the host asks you to mark one. If the required cycle or collector is unavailable, say so and continue only with the Core-only behaviour the user asked for. Then `step end talk` if it is still open.

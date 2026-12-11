@@ -12,7 +12,7 @@ Proposed items from `request-intake` or an edit the user asks for; for a review,
 Core owns the plan: structured items through `plan upsert` (prior revisions are kept; the read-only view is regenerated). A stack owns it: Core only reads; do not run `plan upsert`; change it by that stack's own rules. Views from a second reviewer: `plan view add` (stored separately, whoever owns the plan).
 
 ## Commands
-- The first time a plan is made from an existing todo or task list, save every item it holds: finished ones as `completed` (their summary or title as `acceptance`), waiting ones as `blocked`, open ones as `ready` or `planned`. Keep their ids.
+- The first time a plan is made from an existing todo or task list, save every item it holds: finished ones as `completed` (their summary or title as `acceptance`), waiting ones as `blocked`, open ones as `ready` or `planned`. Keep their ids exactly as written, character for character (`A-1~A-4` stays `A-1~A-4`); the program refuses a changed copy.
 - A title is not a completion criterion. When an item is to run and neither the source nor the user gives one, ask; save the answer as an `acceptance` line in the user's own words, without rewording or adding lines they did not say.
 - An item the user does not want is set `cancelled`; it is not removed and not run.
 - Every item has `id`, `title`, `status`. `acceptance` (the completion criteria) is required when the status is `ready`, `in_progress` or `completed`. A `planned` or `blocked` item that is not yet clear may carry `open_questions` (things still to ask) instead. Do not invent criteria to fill the gap; ask, then replace the questions with criteria.

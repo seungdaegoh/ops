@@ -109,5 +109,50 @@ class PlanStoreTest(unittest.TestCase):
         assert explicit["work_ids"] == ["W-1", "W-2"]      # what the caller passes is kept as given
 
 
+SOURCE = """## Done
+- [x] [Done] D-065~D-068 runner and scoring decisions - changed: 2026-12-08
+- [ ] RU-7 harden the record (reject a repeated number, read-only snapshots) - changed: 2026-12-09
+- [ ] write the release notes
+"""
+
+
+class WrittenIdTest(unittest.TestCase):
+    """A new item must carry the id the source list writes for that title."""
+
+    def store(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        (root / "todo.md").write_text(SOURCE, encoding="utf-8")
+        return make_store(root)
+
+    def save(self, store, ident, title):
+        return store.upsert({"id": ident, "title": title, "status": "planned", "acceptance": ["done"]},
+                            datetime(2026, 12, 8, tzinfo=timezone.utc))
+
+    def test_a_changed_id_is_refused_with_the_written_one(self):
+        store = self.store()
+        for title in ("D-065~D-068 runner and scoring decisions", "runner and scoring decisions"):
+            with self.assertRaises(ValueError) as caught:
+                self.save(store, "D-065-068", title)
+            self.assertIn("D-065~D-068", str(caught.exception))
+        self.assertEqual(store.list(), [])
+
+    def test_the_written_id_is_saved(self):
+        store = self.store()
+        self.assertEqual(self.save(store, "D-065~D-068", "D-065~D-068 runner and scoring decisions")["id"], "D-065~D-068")
+
+    def test_a_part_left_over_gets_its_own_id(self):
+        store = self.store()
+        self.save(store, "RU-7", "harden the record (reject a repeated number, read-only snapshots)")
+        self.save(store, "RU-7-F1", "read-only snapshots")
+        self.save(store, "RU-7-F2", "harden the record")          # the written id is already in the plan
+        self.assertEqual([i["id"] for i in store.list()], ["RU-7", "RU-7-F1", "RU-7-F2"])
+
+    def test_a_line_without_an_id_does_not_bind_one(self):
+        store = self.store()
+        self.assertEqual(self.save(store, "T-1", "write the release notes")["id"], "T-1")
+
+
 if __name__ == "__main__":
     unittest.main()

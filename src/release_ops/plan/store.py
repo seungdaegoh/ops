@@ -1,15 +1,40 @@
 """Append-history structured plan store with atomic updates."""
 import json
 import os
+import re
 import tempfile
 
 from release_ops.core.lock import lock_exclusive, replace_atomic, unlock
+
+# a line of the source list: bullet, optional [boxes] and [tags], the first word, the rest
+_LIST_LINE = re.compile(r"^\s*[-*]\s+(?:\[[^\]]*\]\s*)*(\S+)\s+(.*)$")
+# a word that is an identifier: starts with a letter and holds a hyphen and a digit, e.g. A-12 or D-065~D-068
+_WRITTEN_ID = re.compile(r"^(?=.*-)(?=.*\d)[A-Za-z][A-Za-z0-9]*(?:[-~_.]+[A-Za-z0-9]+)+$")
+
+
+def written_id(source, title, given):
+    """The id the source list writes for `title` when `given` is a changed copy of it, else None. A line counts when the
+    title starts at its beginning (with or without the written id); a changed copy has no number or the same first one."""
+    if len(title) < 4:
+        return None
+    first = lambda text: (re.findall(r"\d+", text) or [None])[0]
+    for line in source.splitlines():
+        found = _LIST_LINE.match(line)
+        if not found or not _WRITTEN_ID.match(found.group(1)):
+            continue
+        word, rest = found.groups()
+        if not (("%s %s" % (word, rest)).startswith(title) or rest.startswith(title)):
+            continue
+        if word != given and first(given) in (None, first(word)):
+            return word
+    return None
 
 
 class PlanStore:
     SCHEMA_VERSION = 1
 
     def __init__(self, ctx):
+        self.root = ctx.root
         self.path = ctx.state_dir / "plan" / "items.json"
         self.lock_path = self.path.with_suffix(".lock")
 
@@ -47,6 +72,8 @@ class PlanStore:
                 data = self.read()
                 items = data["items"]
                 prior = next((row for row in items if row["id"] == item["id"]), None)
+                if not prior:
+                    self._check_written_id(item, items)
                 updated = dict(item)
                 updated.setdefault("depends_on", [])
                 updated.setdefault("work_ids", list(prior.get("work_ids", [])) if prior else [])    # a link Core made survives a status change
@@ -67,6 +94,18 @@ class PlanStore:
                 return updated
             finally:
                 unlock(lock)
+
+    def _check_written_id(self, item, items):
+        """A new item carries the id its source list writes: an id changed while copying would split one item in two."""
+        from release_ops.plan.view import DEFAULT_VIEW
+        try:
+            source = (self.root / DEFAULT_VIEW).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return
+        word = written_id(source, item["title"], item["id"])
+        if word and word not in {row["id"] for row in items}:   # once the written id is saved, this is another item
+            raise ValueError("the source list writes the id of this item as %r, not %r: copy it character for character"
+                             % (word, item["id"]))
 
     @staticmethod
     def _check_leftovers(item, prior, items):

@@ -203,6 +203,10 @@ def _plan(ctx, args):
         return 2
     saved, view = save_plan_item(ctx, item)
     _print({"item": saved, "view": view})
+    if saved["status"] == "completed" and saved.get("leftovers"):
+        print("note: end your report with one question asking whether to do %s too. It is a question to the user like any other: "
+              "its own last line, in their language, written the way the host asks you to mark a question, then wait for the answer. "
+              "Do not name commands, skills or checks in the report." % ", ".join(saved["leftovers"]), file=sys.stderr)
     return 0
 
 
