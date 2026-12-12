@@ -105,8 +105,9 @@ A clock that is in a week before the ledger's week is refused (exit 2) and nothi
 
 ## Person time from conversation logs
 
-By default an attended step costs its wall-clock time. List `release_ops.extensions.conversation_logs` in `"extensions"` to
-count the time the person was there instead, from the turn times in the logs Claude Code and Codex write for this project.
+A new `ops.json` from `setup` lists `release_ops.extensions.conversation_logs` in `"extensions"`; an existing `ops.json` is not
+changed, and removing the name from the list restores the wall clock. With the extension an attended step costs the time the
+person was there instead of its wall-clock time, from the turn times in the logs Claude Code and Codex write for this project.
 A pause of `user_time.away_minutes` (default 10) or more counts 1 minute and drops the AI turn just before it. Time already
 charged by another step is not charged twice, a step that was never ended counts up to its last turn, and a change to a
 watched file made outside the steps costs the conversation that ended with it (never below `external_change_minutes`).

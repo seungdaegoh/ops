@@ -19,6 +19,7 @@ _CONFIG_TEMPLATE = {
     "limits": {"tokens_m": 100, "execution_hours": None},
     "daily_limits": {"tokens_m": None, "execution_hours": None},
     "user_time": {key: user_time.DEFAULTS[key] for key in ("daily_minutes", "weekly_minutes")},
+    "extensions": ["release_ops.extensions.conversation_logs"],      # person time follows presence when a conversation log exists
 }
 
 
