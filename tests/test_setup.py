@@ -142,7 +142,8 @@ def test_setup_uses_cloned_ops_checkout_as_state_and_parent_as_workspace(tmp_pat
 
 def test_the_stack_registry_is_local_and_a_clone_without_it_still_owns_its_state(tmp_path):
     core = Path(__file__).resolve().parents[1]
-    assert "/attached.json" in (core / ".gitignore").read_text(encoding="utf-8").splitlines()
+    ignored = (core / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "/attached.json" in ignored and "/timers/" in ignored  # step timers of an open step
 
     checkout = tmp_path / "project" / "ops"
     (checkout / "work").mkdir(parents=True)          # as cloned: state folders, no registry yet

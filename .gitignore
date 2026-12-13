@@ -16,6 +16,7 @@ dist/
 /solving/*
 !/solving/.gitkeep
 /stacks/
+/timers/
 /user-time/*
 !/user-time/.gitkeep
 /work/*
