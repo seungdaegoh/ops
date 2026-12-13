@@ -107,11 +107,15 @@ def _stack(ctx, registry, args):
         _print(out)
         return 0
     if args.stack_cmd == "create":
-        folder = args.folder or scaffold.ask_name()
+        folder, answered = (args.folder, True) if args.folder else scaffold.ask_name()
         stack, files = scaffold.create(ctx, folder)
-        _print({"created": str(Path(ctx.root).resolve() / folder), "files": files, "name": stack["name"],
-                "attached": True, "code_enabled": stack["code_enabled"], "approved_code_sha256": stack["approved_code_sha256"],
-                "code_approval": "automatic for the template files just written; any later change needs approval",
+        target = Path(ctx.root).resolve() / folder
+        if answered and scaffold.ask_approval(target, stack["code_sha256"]):     # nobody at the first question: do not ask
+            stack = scaffold.approve(ctx, stack)
+        _print({"created": str(target), "files": files, "name": stack["name"], "attached": True,
+                "code_enabled": stack["code_enabled"], "code_sha256": stack["code_sha256"],
+                "code_approval": "approved by the user's answer" if stack["code_enabled"] else
+                "not approved; after the user agrees: stack approve %s --sha %s" % (stack["name"], stack["code_sha256"]),
                 "skills": [item["name"] for item in stack["skills"]]})
         return 0
     if args.stack_cmd == "list":

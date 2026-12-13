@@ -30,9 +30,10 @@ class CreateExtensionTest(unittest.TestCase):
 
     def test_an_empty_answer_creates_the_default_and_attaches_it_without_taking_the_plan(self):
         before = json.loads((self.root / "ops.json").read_text())
-        done = self.cli("stack", "create", text="\n")
+        done = self.cli("stack", "create", text="\ny\n")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("`ops-extension`", done.stderr)
+        self.assertIn("Type y to approve", done.stderr)
         out = json.loads(done.stdout)
         self.assertTrue(out["code_enabled"])
         self.assertEqual(sorted(p.relative_to(self.root / "ops-extension").as_posix()
@@ -45,9 +46,23 @@ class CreateExtensionTest(unittest.TestCase):
         self.assertIn("extend-ops-extension", status.stdout)
         self.assertIn("extend-ops-extension", [s["name"] for s in json.loads(self.cli("skill", "list").stdout)["skills"]])
 
+    def test_without_a_yes_the_code_stays_off_until_approved(self):
+        for name, text in (("silent", ""), ("declined", "n\n"), ("blank", "\n")):
+            done = self.cli("stack", "create", name, text=text)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            out = json.loads(done.stdout)
+            self.assertFalse(out["code_enabled"], name)
+            self.assertIn("stack approve %s --sha %s" % (name, out["code_sha256"]), out["code_approval"])
+        self.assertNotIn("ext_silent", self.cli("status").stdout)
+        self.assertIn("extend-silent", [s["name"] for s in json.loads(self.cli("skill", "list").stdout)["skills"]])
+        self.assertEqual(self.cli("stack", "approve", "silent", "--sha", out["code_sha256"]).returncode, 2)     # another one's digest
+        sha = next(r for r in self.rows() if r["name"] == "silent")["code_sha256"]
+        self.assertEqual(self.cli("stack", "approve", "silent", "--sha", sha).returncode, 0)
+        self.assertEqual(next(r for r in self.rows() if r["name"] == "silent")["code"], "enabled")
+
     def test_a_typed_name_and_a_given_name(self):
-        self.assertEqual(self.cli("stack", "create", text="my_helpers\n").returncode, 0)
-        done = self.cli("stack", "create", "Second-One")
+        self.assertEqual(self.cli("stack", "create", text="my_helpers\nyes\n").returncode, 0)
+        done = self.cli("stack", "create", "Second-One", text="y\n")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertNotIn("default folder", done.stderr)
         self.assertEqual(sorted((r["name"], r["code"]) for r in self.rows()), [("Second-One", "enabled"), ("my_helpers", "enabled")])
@@ -66,6 +81,7 @@ class CreateExtensionTest(unittest.TestCase):
         waited = time.monotonic() - started
         self.assertTrue(15 <= waited < 25, waited)
         self.assertTrue((self.root / "ops-extension" / "stack.json").is_file())
+        self.assertNotEqual(self.rows()[0]["code"], "enabled")          # silence does not approve
 
     def test_refusals_write_nothing_and_keep_what_is_there(self):
         (self.root / "taken").mkdir()
@@ -98,7 +114,7 @@ class CreateExtensionTest(unittest.TestCase):
         self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith((".new-extension", "ops-extension"))], [])
 
     def test_adding_a_part_needs_a_new_approval_and_then_runs(self):
-        self.assertEqual(self.cli("stack", "create", "grow").returncode, 0)
+        self.assertEqual(self.cli("stack", "create", "grow", text="y\n").returncode, 0)
         module = self.root / "grow" / "src" / "ext_grow" / "__init__.py"
         module.write_text(module.read_text().replace(
             "    registry.add_status_section(Status())\n",

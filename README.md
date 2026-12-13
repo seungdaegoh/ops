@@ -122,7 +122,7 @@ release-ops --root . stack attach ./my_library \
 release-ops --root . skill list
 release-ops --root . stack disable <name>                # turn off without removing; `stack enable <name>` turns it on
 release-ops --root . stack detach <name>                 # restores the plan entry it changed
-release-ops --root . stack create [<folder>]             # a new extension of your own, attached (default: ops-extension)
+release-ops --root . stack create [<folder>]             # your own extension (default: ops-extension); its code runs only if you say yes
 ```
 
 A library may carry a `stack.json` that names its skill, knowledge, policy and code folders, an optional extension

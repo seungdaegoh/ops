@@ -1,7 +1,7 @@
 """`stack create`: write a small extension in the user's project and attach it.
 
 The generated folder is a starting point the user grows: rules, procedure skills, cycle steps, hooks and status lines. Nothing
-is overwritten, and only the files written here, as written here, are approved to run."""
+is overwritten, and the code written here runs only after the user approves it."""
 import json
 import os
 import re
@@ -22,37 +22,54 @@ QUESTION = ("The default folder for your extension is `%s`. Press Enter to creat
             "(waiting %d seconds): " % (DEFAULT_NAME, WAIT_SECONDS))
 
 
-def ask_name(stream=None, out=None, wait=WAIT_SECONDS):
-    """The folder name the user typed, or the default when they type nothing within `wait` seconds or cannot answer."""
-    stream, out = stream or sys.stdin, out or sys.stderr
-    out.write(QUESTION)
+def _answer(question, stream, out, wait):
+    """One typed line, or None when nobody answers within `wait` seconds or nobody can answer."""
+    out.write(question)
     out.flush()
     try:
         descriptor = stream.fileno()
     except (AttributeError, OSError, ValueError):
         out.write("\n")
-        return DEFAULT_NAME
+        return None
     typed = []
 
     def read():
         data = b""
         try:
-            while b"\n" not in data:
-                chunk = os.read(descriptor, 1024)
-                if not chunk:
+            while not data.endswith(b"\n"):
+                byte = os.read(descriptor, 1)                    # one at a time: the next line is the next answer
+                if not byte:
                     break
-                data += chunk
+                data += byte
         except OSError:
             return
-        typed.append(data.split(b"\n", 1)[0].decode("utf-8", "replace").strip())
+        if data:
+            typed.append(data.decode("utf-8", "replace").strip())
 
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
     reader.join(wait)
-    if not typed or not typed[0]:
-        out.write("\nusing `%s`\n" % DEFAULT_NAME)
-        return DEFAULT_NAME
+    if not typed:
+        out.write("\n")
+        return None
     return typed[0]
+
+
+def ask_name(stream=None, out=None, wait=WAIT_SECONDS):
+    """(folder name, whether someone answered). No answer and an empty line both mean the default name."""
+    out = out or sys.stderr
+    typed = _answer(QUESTION, stream or sys.stdin, out, wait)
+    if not typed:
+        out.write("using `%s`\n" % DEFAULT_NAME)
+    return typed or DEFAULT_NAME, typed is not None
+
+
+def ask_approval(target, digest, stream=None, out=None, wait=WAIT_SECONDS):
+    """True only when the user types yes. Silence never approves code."""
+    question = ("Run the code of this new extension? It is the template release-ops just wrote in %s (digest %s). "
+                "Type y to approve, anything else leaves it off (waiting %d seconds): " % (target, digest, wait))
+    typed = _answer(question, stream or sys.stdin, out or sys.stderr, wait)
+    return (typed or "").lower() in ("y", "yes")
 
 
 def module_name(folder):
@@ -175,8 +192,13 @@ def create(ctx, name):
         if staging.is_dir():
             shutil.rmtree(str(staging))
     try:
-        stack = store.attach(target, approve_code=True)
+        stack = store.attach(target)
     except BaseException:
         shutil.rmtree(str(target))
         raise
     return stack, sorted(files)
+
+
+def approve(ctx, stack):
+    """Turn on the code of a just-created extension; refused if it changed since it was shown."""
+    return StackStore(ctx).approve_code(stack["name"], stack["code_sha256"])
