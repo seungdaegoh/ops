@@ -150,6 +150,12 @@ def test_the_stack_registry_is_local_and_a_clone_without_it_still_owns_its_state
     assert state_dir(checkout.parent, environ={}) == checkout.resolve()
 
 
+def test_talk_tells_the_agent_that_an_attached_library_is_read_only():
+    core = Path(__file__).resolve().parents[1]
+    for rel in ("skills/talk/SKILL.md", "src/release_ops/skills/talk/SKILL.md"):
+        assert "The library is read-only" in (core / rel).read_text(encoding="utf-8"), rel
+
+
 def test_the_tool_pointer_carries_the_masters_description(tmp_path, capsys):
     assert main(["--root", str(tmp_path), "setup"]) == 0
 
