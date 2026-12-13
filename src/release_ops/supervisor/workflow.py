@@ -14,6 +14,7 @@ _ROUTES = {
     "review-plan": ("review-plan",),
     "improve-extension": ("improve-extension-skill",),
     "attach": ("attach-stack",),
+    "create-extension": ("create-extension",),
     "list-stacks": ("attach-stack",),
     "sync": ("attach-stack",),
     "detach": ("attach-stack",),

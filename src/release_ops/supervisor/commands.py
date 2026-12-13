@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from release_ops.ext import scaffold
 from release_ops.ext.stacks import StackStore, inspect_stack
 from release_ops.plan import PlanStore
 from release_ops.plan.views import ViewStore
@@ -25,6 +26,8 @@ def add_arguments(top):
     p.add_argument("--name")
     p.add_argument("--approve-code", metavar="SHA256", help="the code digest the user reviewed (see inspect)")
     p.add_argument("--approve-plan", action="store_true", help="hand the plan file to the stack as it declares")
+    p = stack.add_parser("create", help="write a new extension in the workspace and attach it")
+    p.add_argument("folder", nargs="?", help="folder name; without it the user is asked and after 15 seconds ops-extension is used")
     stack.add_parser("list", help="attached stacks and whether their code runs")
     stack.add_parser("sync", help="read the stacks again; changed code is disabled")
     stack.add_parser("disable", help="turn a stack off without removing it").add_argument("name")
@@ -102,6 +105,14 @@ def _stack(ctx, registry, args):
             ("plan file approval", stack["plan_source"] and stack.get("plan_written") is None)) if waiting]
         out["plan"] = read_plan(ctx.root)
         _print(out)
+        return 0
+    if args.stack_cmd == "create":
+        folder = args.folder or scaffold.ask_name()
+        stack, files = scaffold.create(ctx, folder)
+        _print({"created": str(Path(ctx.root).resolve() / folder), "files": files, "name": stack["name"],
+                "attached": True, "code_enabled": stack["code_enabled"], "approved_code_sha256": stack["approved_code_sha256"],
+                "code_approval": "automatic for the template files just written; any later change needs approval",
+                "skills": [item["name"] for item in stack["skills"]]})
         return 0
     if args.stack_cmd == "list":
         rows = []

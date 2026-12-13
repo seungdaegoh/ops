@@ -29,6 +29,7 @@ Sort the request into one intent. The internal skills run in the order shown. `j
 | `review-plan` | `review-plan` | yes |
 | `improve-extension` | `improve-extension-skill` | no |
 | `attach` | `attach-stack` | no |
+| `create-extension` | `create-extension` | no |
 | `list-stacks` | `attach-stack` | no |
 | `sync` | `attach-stack` | no |
 | `detach` | `attach-stack` | no |

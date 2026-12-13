@@ -10,7 +10,7 @@ def test_core_provides_all_internal_procedures_but_only_one_user_entry():
     names = internal_skill_names()
     assert names == sorted([
         "plan", "run", "status", "request-intake", "diagnose-run", "wrap-up-run",
-        "solve-problem", "retry-workflow", "review-plan", "improve-extension-skill", "attach-stack",
+        "solve-problem", "retry-workflow", "review-plan", "improve-extension-skill", "attach-stack", "create-extension",
     ])
     assert "only user-facing Ops Core skill" in (core_skill_root() / "talk" / "SKILL.md").read_text(encoding="utf-8")
     assert "retry" in read_internal_skill("retry-workflow").lower()
