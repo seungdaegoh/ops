@@ -147,3 +147,15 @@ def test_the_stack_registry_is_local_and_a_clone_without_it_still_owns_its_state
     checkout = tmp_path / "project" / "ops"
     (checkout / "work").mkdir(parents=True)          # as cloned: state folders, no registry yet
     assert state_dir(checkout.parent, environ={}) == checkout.resolve()
+
+
+def test_the_tool_pointer_carries_the_masters_description(tmp_path, capsys):
+    assert main(["--root", str(tmp_path), "setup"]) == 0
+
+    def described(path):
+        return next(line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("description:"))
+
+    master = described(state_dir(tmp_path) / "skills" / "talk" / "SKILL.md")
+    assert "think" in master and "run" in master
+    for tool in (".claude", ".agents"):
+        assert described(tmp_path / tool / "skills" / "talk" / "SKILL.md") == master

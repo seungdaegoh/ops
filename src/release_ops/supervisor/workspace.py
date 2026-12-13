@@ -41,13 +41,21 @@ def initialize_workspace(ctx, tools="auto"):
             conflicts.append(str(pointer))
             continue
         relative_master = os.path.relpath(master, pointer.parent)
-        body = ("---\nname: talk\ndescription: Plan, run, inspect, and recover work with Ops Core.\n---\n\n"
+        body = ("---\nname: talk\n%s\n---\n\n"
                 "%s master: %s sha256: %s -->\n"
                 "Read and follow this Core skill source, including its internal procedure references. "
-                "Internal procedures are not separate agent skills.\n" % (_MARKER, relative_master, digest[:16]))
+                "Internal procedures are not separate agent skills.\n" % (_description(master), _MARKER, relative_master, digest[:16]))
         _write_if_changed(pointer, body.encode("utf-8"))
         installed.append(str(pointer))
     return {"state_skills": str(state_skills), "master": str(master), "pointers": installed, "conflicts": conflicts}
+
+
+def _description(master):
+    """The master's own `description:` line. The agent tool picks a skill by it, so the pointer must not shorten it."""
+    for line in master.read_text(encoding="utf-8").splitlines():
+        if line.startswith("description:"):
+            return line
+    raise ValueError("no description line in %s" % master)
 
 
 def _write_if_changed(path, content):

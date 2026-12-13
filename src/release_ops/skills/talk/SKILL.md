@@ -1,6 +1,6 @@
 ---
 name: talk
-description: Talk through ideas with the user and carry the work forward: gather goals, completion criteria and constraints into a plan, run it, show status, and recover, using the configured Ops Core and extensions.
+description: Use for any request to think, plan, run, continue, check status, diagnose or wrap up work in this workspace, in any language, even a one-word request such as think or run. Talks ideas through, gathers goals, completion criteria and constraints into a plan, runs it, shows status and recovers, using the configured Ops Core and extensions.
 ---
 
 # Talk
