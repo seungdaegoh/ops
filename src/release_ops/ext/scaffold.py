@@ -87,7 +87,7 @@ class Status:
     name = "%(name)s"
 
     def render(self, ctx):
-        return ["no own items yet; use the skill extend-%(name)s to add some"]
+        return ["loaded; to change it, use the skill extend-%(name)s"]
 
 
 def register(registry):
