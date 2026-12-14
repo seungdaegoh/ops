@@ -104,6 +104,7 @@ def fold(events):
                 "refs": [],
                 "discovered_at": None,
             }
+            state.update({key: event[key] for key in ("retry_of", "attempt_no", "retry_reason") if key in event})
             continue
         if state is None:
             continue
@@ -265,9 +266,12 @@ def new_work_id(store, at):
     raise OSError("could not allocate a work_id")
 
 
-def start_work(store, entrypoint, task_ids, at, title="", parent=None, new=False, force=False):
+def start_work(store, entrypoint, task_ids, at, title="", parent=None, new=False, force=False, retry=None):
     """Start a work or reuse the open one with the same entrypoint, tasks and parent. Returns (work_id, reused); work_id is
-    None when policy excludes the entrypoint. Callers hold the start lock (`cmd_start`, `steps.begin`)."""
+    None when policy excludes the entrypoint. Callers hold the start lock (`cmd_start`, `steps.begin`).
+
+    `retry` ({retry_of, attempt_no, retry_reason}) is stored in the start event. Only an open work of the same retry is reused;
+    another open work for the same tasks refuses it, so one task never runs twice at once."""
     if entrypoint in (store.ctx.config.get("work") or {}).get("excluded_entrypoints", []) and not force:
         return None, False
     task_ids = sorted(set(task_ids or []))
@@ -278,10 +282,12 @@ def start_work(store, entrypoint, task_ids, at, title="", parent=None, new=False
         for state in store.all_states():
             if (state["status"] in OPEN_STATUSES and state["entrypoint"] == entrypoint
                     and sorted(state["task_ids"]) == task_ids and state["parent_work_id"] == parent):
+                if retry and state.get("retry_of") != retry["retry_of"]:
+                    raise RecordError("%s is already open for the same tasks; continue or end it first" % state["work_id"])
                 return state["work_id"], state["status"]
     work_id = new_work_id(store, at)
-    store.append(work_id, {"event_type": "start", "at": iso(at), "entrypoint": entrypoint, "title": title or "",
-                           "task_ids": task_ids, "parent_work_id": parent})
+    store.append(work_id, dict({"event_type": "start", "at": iso(at), "entrypoint": entrypoint, "title": title or "",
+                                "task_ids": task_ids, "parent_work_id": parent}, **(retry or {})))
     return work_id, False
 
 

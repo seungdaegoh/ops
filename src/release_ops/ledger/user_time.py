@@ -69,6 +69,22 @@ def deep_settings(ctx, override=None):
     return s
 
 
+def declared_kind(settings, registry, step, strict=True):
+    """The one judgment of a step's kind, from the `user_time` settings and the registered cycles (the built-in one included).
+
+    attended / autonomous, or None when nothing declares the step. Two different declarations are a conflict: it raises
+    ValueError, so nothing is started on a guess. `strict=False` is for closing what is already open and reads a conflict as
+    attended."""
+    found = {kind for kind in ("attended", "autonomous") if step in settings[kind]}
+    found |= {st.kind for cycle in registry.cycles for st in cycle.steps if st.name == step}
+    if len(found) > 1:
+        if strict:
+            raise ValueError("step %r has conflicting declarations (attended and autonomous) in the user_time settings and "
+                             "the attached cycles; keep one" % step)
+        return "attended"
+    return next(iter(found), None)
+
+
 def _atomic_write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp = tempfile.mkstemp(dir=path.parent)
@@ -243,11 +259,18 @@ def run(ctx, registry, cmd, step=None, mode=None, minutes=None, note=None, setti
     res = Result()
     attended = list(s["attended"]) + [st.name for c in registry.cycles for st in c.steps if st.kind == "attended"]
     autonomous = list(s["autonomous"]) + [st.name for c in registry.cycles for st in c.steps if st.kind == "autonomous"]
-    kind = "attended" if step in attended else ("autonomous" if step in autonomous else None)
+    kind = declared_kind(s, registry, step, strict=False)
 
     def counted(active):
         """The one place the hook is emitted. Every payload has the same keys (see DESIGN 11.5)."""
         registry.emit("step.counted", ctx, {"step": step, "kind": kind, "action": cmd, "mode": mode, "active": active})
+
+    if cmd in ("start", "call"):      # nothing is recorded for a step whose kind is not certain
+        try:
+            declared_kind(s, registry, step)
+        except ValueError as exc:
+            res.err.append(str(exc))
+            return res.finish(1)
 
     for check in registry.activation_checks:
         active, reason = check.is_active(ctx)

@@ -76,15 +76,23 @@ release-ops --root . step begin talk            # time rule of the step's kind +
 release-ops --root . step end talk              # finish and account the work, stop the time (autonomous: seal)
 release-ops --root . status                     # read-only view: budget, time, work, plan, stacks, extension sections
 release-ops --root . step check                 # time sessions and works still open; exit 1 if any
+release-ops --root . plan next                  # which items can run now, and why the others are held
 release-ops --root . plan view add --item T-1 --source <name> --skill <skill> --summary "..."   # a second reviewer's view, any plan owner
 release-ops --root . skill internal             # Core's internal procedures; `skill internal <name>` prints one
 ```
 
 `step begin` exits 3 at a reached time limit and 4 near it (ask the person, `time ack`, begin again) and starts no work in
-both cases. An autonomous step is also refused (exit 1) for a plan item that is `planned` or `cancelled`: the user clears it
-first by choosing it and saying what shows it is done. Completing an item that was run requires `leftovers` in `plan upsert`:
-the ids of the plan items holding what was not done, or `[]`. `step end` closes the time even if the accounting fails (exit 1); running it again repeats only the accounting.
-`checkup` and `ledger sync` also list anything left open.
+both cases. An autonomous step is also refused (exit 1) for a plan item that is `planned` or `cancelled` (the user clears it
+first by choosing it and saying what shows it is done), `blocked`, or waiting for an item in its `depends_on`; a dependency
+cycle or a missing id is named. Completing an item that was run requires two things in `plan upsert`: `verification`, one row
+per acceptance line (`{"criterion": ..., "verdict": "met", "evidence": ...}`), and `leftovers`, the ids of the plan items
+holding what was not done, or `[]`. `step end` closes the time even if the accounting fails (exit 1); running it again
+repeats only the accounting. `checkup` and `ledger sync` also list anything left open.
+
+An open or paused work is continued under its own id. To try a finished work again, after the user chose it:
+`step begin <step> --retry-of <work_id> --reason "..."` starts a new work linked to it, with its attempt number.
+
+A step declared both `attended` and `autonomous` (settings `user_time` against a cycle) is not started until one is removed.
 
 A new plan item must carry the id your source list writes for it: when a list line starts with an identifier and the item's
 title starts that line, `plan upsert` refuses a changed copy of the identifier.

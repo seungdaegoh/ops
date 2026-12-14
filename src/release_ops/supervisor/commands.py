@@ -9,6 +9,7 @@ from pathlib import Path
 from release_ops.ext import scaffold
 from release_ops.ext.stacks import StackStore, inspect_stack
 from release_ops.plan import PlanStore
+from release_ops.plan.order import readiness
 from release_ops.plan.views import ViewStore
 from release_ops.plan.owner import PlanConflict, plan_owner, read_plan
 from release_ops.supervisor import steps
@@ -52,6 +53,8 @@ def add_arguments(top):
     p.add_argument("--task", action="append", help="plan item id (repeat); the work is linked to it")
     p.add_argument("--title")
     p.add_argument("--mode")
+    p.add_argument("--retry-of", metavar="WORK_ID", help="the finished work this one tries again (the user chose it); needs --reason")
+    p.add_argument("--reason", help="why it is tried again and what is different now")
     p = step.add_parser("end", help="finish and account the work, then stop the time (attended) or seal it (autonomous)")
     p.add_argument("step")
     p.add_argument("--outcome", choices=("completed", "failed", "abandoned"), default="completed")
@@ -62,6 +65,7 @@ def add_arguments(top):
 
     plan = top.add_parser("plan", help="the plan and who owns its file").add_subparsers(dest="plan_cmd", required=True)
     plan.add_parser("show")
+    plan.add_parser("next", help="which items can run now and why the others are held (read-only)")
     views = plan.add_parser("view", help="views of a second reviewer, kept apart from the plan items (any plan owner)").add_subparsers(dest="view_cmd", required=True)
     p = views.add_parser("add", help="append one view; the summary is stored as given")
     p.add_argument("--item", required=True, help="the plan's own id string for the item")
@@ -211,6 +215,13 @@ def _plan(ctx, args):
                 shown["edited_views"] = edited
             _print(shown)
         return 0
+    if args.plan_cmd == "next":
+        if owner:
+            _print({"owner": owner, "source": str(ctx.root / (ctx.config["plan"].get("source") or "")), "core_may_write": False,
+                    "note": "read that file by the owning stack's rules to choose what runs next"})
+        else:
+            _print(dict(owner="core", **readiness(PlanStore(ctx).list())))
+        return 0
     try:
         item = json.loads(args.item if args.item is not None else sys.stdin.read())
     except ValueError as exc:
@@ -230,7 +241,8 @@ def _plan(ctx, args):
 
 def _step(ctx, registry, args):
     if args.step_cmd == "begin":
-        return steps.begin(ctx, registry, args.step, tasks=args.task, title=args.title, mode=args.mode)
+        return steps.begin(ctx, registry, args.step, tasks=args.task, title=args.title, mode=args.mode,
+                           retry_of=args.retry_of, reason=args.reason)
     if args.step_cmd == "end":
         return steps.end(ctx, registry, args.step, outcome=args.outcome, reports=args.report, note=args.note, work_id=args.work_id)
     return steps.check(ctx, registry)

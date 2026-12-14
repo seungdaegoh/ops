@@ -5,21 +5,23 @@ from release_ops.plan.owner import PlanConflict, plan_owner
 from release_ops.supervisor.workflow import step_kind
 
 
+def _kind(ctx, registry, name, strict=True):
+    settings = user_time.deep_settings(ctx)
+    kind = step_kind(registry, name, settings) if strict else user_time.declared_kind(settings, registry, name, strict=False)
+    if kind is None:
+        raise ValueError("step %r is not declared by a cycle or by the user_time settings" % name)
+    return kind
+
+
 def begin_step(ctx, registry, name):
     """Apply the declared time rule; fail closed when a requested step is undeclared."""
-    kind = step_kind(registry, name)
-    if kind is None:
-        raise ValueError("step %r is not declared by an attached cycle" % name)
-    command = "start" if kind == "attended" else "call"
+    command = "start" if _kind(ctx, registry, name) == "attended" else "call"
     return user_time.run(ctx, registry, command, name)    # user_time.run emits step.counted, once
 
 
 def finish_step(ctx, registry, name):
     """Stop an attended time session or seal an autonomous step after its work ends."""
-    kind = step_kind(registry, name)
-    if kind is None:
-        raise ValueError("step %r is not declared by an attached cycle" % name)
-    command = "stop" if kind == "attended" else "seal"
+    command = "stop" if _kind(ctx, registry, name, strict=False) == "attended" else "seal"
     return user_time.run(ctx, registry, command, name)
 
 

@@ -2,8 +2,10 @@
 
 The agent-facing `talk` skill interprets natural-language requests and asks
 this module for the matching procedure sequence. This module does not infer an
-attended/autonomous step; an attached use case must declare it in a Cycle.
+attended/autonomous step; a cycle or the `user_time` settings must declare it.
 """
+from release_ops.ledger import user_time
+
 
 _ROUTES = {
     "plan": ("request-intake", "plan"),
@@ -45,12 +47,9 @@ def route_request(intent, retry_target=None):
         raise ValueError("unknown talk intent: %s" % intent)
 
 
-def step_kind(registry, step_name):
-    """Return the unique declared kind for a step, or None if no cycle declares it."""
-    found = {step.kind for cycle in registry.cycles for step in cycle.steps if step.name == step_name}
-    if len(found) > 1:
-        raise ValueError("step %r has conflicting cycle declarations" % step_name)
-    return next(iter(found)) if found else None
+def step_kind(registry, step_name, settings=None):
+    """The declared kind of a step, or None. With `settings` (the `user_time` block) declarations made there count too."""
+    return user_time.declared_kind(settings or {"attended": [], "autonomous": []}, registry, step_name)
 
 
 def present_completed_run(result, status_renderer, report_renderer):

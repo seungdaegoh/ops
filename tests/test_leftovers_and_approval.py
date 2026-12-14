@@ -8,6 +8,7 @@ from pathlib import Path
 from tests.helpers import TZ, TempRoot
 
 SRC = Path(__file__).resolve().parents[1] / "src"
+CHECKED = [{"criterion": "a", "verdict": "met", "evidence": "seen"}]     # what completing a run item also needs
 
 
 class CliCase(TempRoot):
@@ -59,21 +60,21 @@ class LeftOverWorkIsDeclaredTest(CliCase):
         refused = self.upsert(id="T-1", status="completed", acceptance=["a"])
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("leftovers", refused.stderr + refused.stdout)
-        self.saved(id="T-1", status="completed", acceptance=["a"], leftovers=[])
+        self.saved(id="T-1", status="completed", acceptance=["a"], leftovers=[], verification=CHECKED)
 
     def test_the_named_leftovers_must_be_other_items_of_the_plan(self):
         self.run_item()
         for wrong in (["T-9"], ["T-1"], "none"):
             self.assertNotEqual(self.upsert(id="T-1", status="completed", acceptance=["a"], leftovers=wrong).returncode, 0, wrong)
         self.saved(id="T-2", status="planned", open_questions=["criteria?"])
-        self.saved(id="T-1", status="completed", acceptance=["a"], leftovers=["T-2"])
+        self.saved(id="T-1", status="completed", acceptance=["a"], leftovers=["T-2"], verification=CHECKED)
         self.saved(id="T-1", status="completed", acceptance=["a"])          # saved again: the declaration is kept
         items = {i["id"]: i for i in json.loads(self.cli("plan", "show").stdout)["items"]}
         self.assertEqual(items["T-1"]["leftovers"], ["T-2"])
 
     def test_a_reopened_item_declares_again(self):
         self.run_item()
-        self.saved(id="T-1", status="completed", acceptance=["a"], leftovers=[])
+        self.saved(id="T-1", status="completed", acceptance=["a"], leftovers=[], verification=CHECKED)
         self.saved(id="T-1", status="in_progress", acceptance=["a"])
         self.assertNotEqual(self.upsert(id="T-1", status="completed", acceptance=["a"]).returncode, 0)
 

@@ -14,6 +14,7 @@ from datetime import datetime
 
 from release_ops.ledger import user_time
 from release_ops.plan import PlanStore, sync_view
+from release_ops.plan.order import waiting_reasons
 from release_ops.plan.owner import plan_owner
 from release_ops.supervisor.service import begin_step, finish_step
 from release_ops.work import record
@@ -23,33 +24,38 @@ def _store(ctx, registry):
     return record.Store(ctx, registry)
 
 
-def _declared_kind(ctx, registry, step):
-    """attended / autonomous from a cycle or from the `user_time` settings; None when nothing declares the step."""
-    settings = user_time.deep_settings(ctx)
-    if step in settings["attended"] or any(s.name == step and s.kind == "attended" for c in registry.cycles for s in c.steps):
-        return "attended"
-    if step in settings["autonomous"] or any(s.name == step and s.kind == "autonomous" for c in registry.cycles for s in c.steps):
-        return "autonomous"
-    return None
-
-
 def _say(result):
     for line in result.err:
         print(line, file=sys.stderr)
     return list(result.out)
 
 
-def begin(ctx, registry, step, tasks=(), title=None, mode=None):
-    """Declared? -> the time rule of its kind -> a work record (an open twin is reused). Prints one JSON object."""
-    kind = _declared_kind(ctx, registry, step)
+def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None):
+    """Declared? -> the time rule of its kind -> a work record (an open twin is reused). Prints one JSON object.
+
+    `retry_of` names a finished work that is tried again: it gets a new work linked to it, with the reason and the attempt
+    number. An open (also paused) work is not retried but continued under its own id."""
+    try:
+        kind = user_time.declared_kind(user_time.deep_settings(ctx), registry, step)
+    except ValueError as exc:
+        print("release-ops: %s" % exc, file=sys.stderr)
+        return 1
     if kind is None:
         print("release-ops: step %r is not declared by a cycle or by the user_time settings" % step, file=sys.stderr)
         return 1
+    store = _store(ctx, registry)
+    tasks = list(tasks or [])
+    retry = None
+    if retry_of or reason:
+        try:
+            retry, tasks = _retry_of(store, step, tasks, retry_of, reason)
+        except record.RecordError as exc:
+            print("release-ops: not started. %s" % exc, file=sys.stderr)
+            return 1
     if kind != "attended":      # talking about an item is how it gets cleared; running it needs that first
         held = _not_cleared(ctx, tasks)
         if held:
-            print("release-ops: not started. %s: ask the user whether to do it and what shows it is done, then save it as ready"
-                  % ", ".join("plan item %s is %s" % row for row in held), file=sys.stderr)
+            print("release-ops: not started. %s" % "; ".join(held), file=sys.stderr)
             return 1
     timed = user_time.run(ctx, registry, "start" if kind == "attended" else "call", step, mode)
     messages = _say(timed)
@@ -58,9 +64,17 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None):
         out["exit"] = timed.code
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return timed.code
-    store = _store(ctx, registry)
     with record.start_lock(store):
-        work_id, reused = record.start_work(store, step, list(tasks or []), ctx.now, title=title or "")
+        try:
+            work_id, reused = record.start_work(store, step, tasks, ctx.now, title=title or "", retry=retry)
+        except record.RecordError as exc:
+            print("release-ops: not started. %s" % exc, file=sys.stderr)
+            return 1
+    if reused == "paused":      # the same execution goes on: the pause is not working time
+        store.append(work_id, {"event_type": "resume", "at": record.iso(ctx.now)}, guard=lambda st: st["status"] == "paused")
+    if work_id and retry:
+        state = store.load(work_id)
+        out.update(retry_of=state["retry_of"], attempt_no=state["attempt_no"])
     out.update(started=True, work_id=work_id, reused=bool(reused))
     if work_id:
         _link_plan_items(ctx, work_id, tasks)
@@ -70,12 +84,41 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None):
     return 0
 
 
+def _retry_of(store, step, tasks, work_id, reason):
+    """What a retry records, and its tasks (those of the old work unless named). Refused before anything is charged."""
+    if not work_id or not (reason or "").strip():
+        raise record.RecordError("a retry needs both --retry-of <work_id> and --reason <what is different now>")
+    old = store.load(work_id)
+    if old["status"] in record.OPEN_STATUSES:
+        raise record.RecordError("%s is still %s: continue it under the same id with `step begin` without --retry-of"
+                                 % (work_id, old["status"]))
+    tasks = tasks or list(old["task_ids"])
+    for state in store.all_states():
+        if (state["status"] in record.OPEN_STATUSES and state["entrypoint"] == step and sorted(state["task_ids"]) == sorted(set(tasks))
+                and state.get("retry_of") != work_id):
+            raise record.RecordError("%s is already open for the same tasks; continue or end it first" % state["work_id"])
+    return {"retry_of": work_id, "attempt_no": (old.get("attempt_no") or 1) + 1, "retry_reason": reason.strip()}, tasks
+
+
 def _not_cleared(ctx, tasks):
-    """The named items of Core's own plan that must not run yet: (id, status)."""
+    """Why the named items of Core's own plan must not run yet, one line each."""
     if not tasks or plan_owner(ctx.config):
         return []
-    status = {item["id"]: item["status"] for item in PlanStore(ctx).list()}
-    return [(task, status[task]) for task in tasks if status.get(task) in ("planned", "cancelled")]
+    by_id = {item["id"]: item for item in PlanStore(ctx).list()}
+    held = []
+    for task in tasks:
+        item = by_id.get(task)
+        if item is None:
+            continue
+        status = item["status"]
+        if status in ("planned", "cancelled"):
+            held.append("plan item %s is %s: ask the user whether to do it and what shows it is done, then save it as ready" % (task, status))
+        elif status == "blocked":
+            held.append("plan item %s is blocked: resolve what blocks it, then save it as ready" % task)
+        elif status != "completed":
+            held += ["plan item %s: %s; finish that first or run them in the same step" % (task, why)
+                     for why in waiting_reasons(item, by_id, together=tasks)]
+    return held
 
 
 def _link_plan_items(ctx, work_id, tasks):
@@ -104,10 +147,15 @@ def end(ctx, registry, step, outcome="completed", reports=(), note=None, work_id
     """Finish and account the work of this step, then stop (attended) or seal (autonomous) its time. Prints one JSON object.
 
     If accounting fails the time is still closed and the exit code is 1; running `step end` again repeats only the accounting."""
-    kind = _declared_kind(ctx, registry, step)
+    settings = user_time.deep_settings(ctx)
+    kind = user_time.declared_kind(settings, registry, step, strict=False)     # what is open must stay closable
     if kind is None:
         print("release-ops: step %r is not declared by a cycle or by the user_time settings" % step, file=sys.stderr)
         return 1
+    try:
+        user_time.declared_kind(settings, registry, step)
+    except ValueError:      # declarations changed after `begin`: the open timed session says how it was started
+        kind = "attended" if user_time.Store(ctx, settings).session(step) else "autonomous"
     store = _store(ctx, registry)
     if work_id:
         try:

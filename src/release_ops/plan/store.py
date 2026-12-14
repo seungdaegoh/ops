@@ -30,6 +30,9 @@ def written_id(source, title, given):
     return None
 
 
+VERDICTS = ("met", "unmet", "unknown")
+
+
 class PlanStore:
     SCHEMA_VERSION = 1
 
@@ -61,6 +64,9 @@ class PlanStore:
         questions = item.get("open_questions")
         if questions is not None and not (isinstance(questions, list) and all(isinstance(q, str) and q for q in questions)):
             raise ValueError("open_questions must be a list of non-empty text")
+        depends = item.get("depends_on")
+        if depends is not None and not (isinstance(depends, list) and all(isinstance(d, str) and d and d != item["id"] for d in depends)):
+            raise ValueError("depends_on must be a list of ids of other plan items; got %r" % (depends,))
         if item["status"] in ("ready", "in_progress", "completed") and not item.get("acceptance"):
             raise ValueError("a %s plan item requires acceptance criteria" % item["status"])
         if item["status"] in ("planned", "blocked") and not (item.get("acceptance") or questions):
@@ -78,6 +84,7 @@ class PlanStore:
                 updated.setdefault("depends_on", [])
                 updated.setdefault("work_ids", list(prior.get("work_ids", [])) if prior else [])    # a link Core made survives a status change
                 self._check_leftovers(updated, prior, items)
+                self._check_verification(updated, prior)
                 updated["updated_at"] = at.isoformat()
                 if prior:
                     updated["revision"] = int(prior.get("revision", 1)) + 1
@@ -121,6 +128,33 @@ class PlanStore:
         known = {row["id"] for row in items} - {item["id"]}
         if not (isinstance(left, list) and all(isinstance(i, str) and i in known for i in left)):
             raise ValueError("leftovers must be a list of ids of other plan items that exist; got %r" % (left,))
+
+    @staticmethod
+    def _check_verification(item, prior):
+        """Completing an item that work ran on shows how every acceptance line was checked: met, with evidence."""
+        again = bool(prior) and prior.get("status") == item["status"] == "completed" and prior.get("acceptance") == item.get("acceptance")
+        if "verification" not in item and again and "verification" in prior:
+            item["verification"] = prior["verification"]
+        rows = item.get("verification")
+        if rows is not None and not (isinstance(rows, list) and all(
+                isinstance(r, dict) and isinstance(r.get("criterion"), str) and r["criterion"].strip()
+                and r.get("verdict") in VERDICTS and isinstance(r.get("evidence", ""), str) for r in rows)):
+            raise ValueError("verification must be a list of {criterion, verdict: met|unmet|unknown, evidence}")
+        if item["status"] != "completed" or not item["work_ids"] or again:
+            return
+        rows = rows or []
+        failed = ["%s (%s)" % (r["criterion"], r["verdict"]) for r in rows if r["verdict"] != "met"]
+        if failed:
+            raise ValueError("a plan item with a criterion that is not met is not completed: %s. Fix it and check it again, "
+                             "or save the item as in_progress or blocked" % "; ".join(failed))
+        acceptance = item["acceptance"]
+        lines = [acceptance] if isinstance(acceptance, str) else list(acceptance)
+        shown = {r["criterion"].strip() for r in rows if r.get("evidence", "").strip()}
+        missing = [str(line) for line in lines if str(line).strip() not in shown]
+        if missing:
+            raise ValueError("completing a plan item that was run requires verification: for every acceptance line, word for "
+                             "word, {\"criterion\": line, \"verdict\": \"met\", \"evidence\": what you checked}. "
+                             "Without evidence: %s" % "; ".join(missing))
 
     def link_work(self, item_id, work_id, at):
         self.path.parent.mkdir(parents=True, exist_ok=True)
