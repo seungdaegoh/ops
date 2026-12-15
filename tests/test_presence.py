@@ -6,9 +6,9 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 
-from ops.extensions import conversation_logs
-from ops.ledger import presence
-from ops.ledger import user_time as ut
+from ops_core.extensions import conversation_logs
+from ops_core.ledger import presence
+from ops_core.ledger import user_time as ut
 from tests.helpers import TZ, TempRoot, at
 
 DAY = "2026-11-30T"

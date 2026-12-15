@@ -3,10 +3,10 @@ import io
 import json
 import unittest
 
-from ops import cli
-from ops.ext.api import CollectResult
-from ops.ledger import gate, ledger as led
-from ops.ledger.events import make_event
+from ops_core import cli
+from ops_core.ext.api import CollectResult
+from ops_core.ledger import gate, ledger as led
+from ops_core.ledger.events import make_event
 from tests.helpers import TZ, TempRoot, at
 
 
@@ -90,7 +90,7 @@ class GateCliTest(TempRoot):
         code, r, _ = self.run_gate(reg, "--module", "clarify", "--record", "--id", "call-1", "--hours", "0.5", "--tokens", "1234")
         self.assertEqual(code, 0)
         self.assertEqual((r["recorded"]["tokens"], r["recorded"]["basis"], r["recorded"]["source"], r["used_tokens"]),
-                         (1234, "reported_usage", "ops.gate:clarify", 1234))
+                         (1234, "reported_usage", "ops_core.gate:clarify", 1234))
         code, r, _ = self.run_gate(reg, "--module", "clarify", "--record", "--id", "call-1", "--hours", "0.5", "--tokens", "1234",
                                    now="2026-11-30T11:00:00" + TZ)
         self.assertEqual((code, r["used_tokens"]), (0, 1234))            # not counted twice; the first time is kept

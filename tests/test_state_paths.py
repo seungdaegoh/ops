@@ -1,4 +1,4 @@
-from ops.core.paths import state_dir
+from ops_core.core.paths import state_dir
 
 
 def test_defaults_to_ops_in_an_empty_workspace(tmp_path):

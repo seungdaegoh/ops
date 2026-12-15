@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ops.core.context import Context
-from ops.plan.view import sync_view
+from ops_core.core.context import Context
+from ops_core.plan.view import sync_view
 
 
 def ctx(tmp_path):
@@ -42,8 +42,8 @@ def test_sync_view_backs_up_edits_before_regenerating(tmp_path):
 
 
 def test_a_view_written_under_the_old_entry_name_is_still_recognized_as_owned(tmp_path):
-    from ops.core.context import Context
-    from ops.plan.view import sync_view
+    from ops_core.core.context import Context
+    from ops_core.plan.view import sync_view
     root = tmp_path / "project"
     root.mkdir()
     ctx = Context.create(root, environ={"OPS_STATE_DIR": str(tmp_path / "state")})
@@ -56,13 +56,13 @@ def test_a_view_written_under_the_old_entry_name_is_still_recognized_as_owned(tm
 
 
 def test_the_view_shows_open_questions_and_omits_an_empty_acceptance_block():
-    from ops.plan.view import render_todo
+    from ops_core.plan.view import render_todo
     text = render_todo([{"id": "T-1", "title": "Unclear", "status": "planned", "open_questions": ["Which format?", "Who reviews?"]}])
     assert "- Open questions:\n  - Which format?\n  - Who reviews?" in text
     assert "Acceptance" not in text
 
 
 def test_the_view_shows_both_when_an_item_has_both():
-    from ops.plan.view import render_todo
+    from ops_core.plan.view import render_todo
     text = render_todo([{"id": "T-2", "title": "Mixed", "status": "ready", "acceptance": ["done"], "open_questions": ["later?"]}])
     assert "- Acceptance:\n  - done" in text and "- Open questions:\n  - later?" in text

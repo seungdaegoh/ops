@@ -7,9 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ops.cli import main
+from ops_core.cli import main
 
-EXTENSION = "ops.extensions.conversation_logs"
+EXTENSION = "ops_core.extensions.conversation_logs"
 
 
 def setup(root):

@@ -4,11 +4,11 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from ops.core.config import ConfigError, load_config
-from ops.ext.api import CollectResult
-from ops.ext.loader import load_extensions
-from ops.ledger import usage
-from ops.ledger.events import make_event
+from ops_core.core.config import ConfigError, load_config
+from ops_core.ext.api import CollectResult
+from ops_core.ext.loader import load_extensions
+from ops_core.ledger import usage
+from ops_core.ledger.events import make_event
 from tests.helpers import TZ, TempRoot, at
 
 
@@ -63,7 +63,7 @@ class ExtensionTest(TempRoot):
 
     def test_cli_runs_with_zero_extensions(self):
         env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
-        out = subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), "ext", "list"], cwd=self.cwd,
+        out = subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "ext", "list"], cwd=self.cwd,
                              env=env, capture_output=True, text=True)
         self.assertEqual((out.returncode, out.stdout), (0, ""))
 
@@ -101,7 +101,7 @@ class EntryPointTest(TempRoot):
 
             def load(self):
                 raise ImportError("gone")
-        with mock.patch("ops.ext.loader._entry_points", return_value=[EP(), Bad()]):
+        with mock.patch("ops_core.ext.loader._entry_points", return_value=[EP(), Bad()]):
             off = load_extensions(load_config(self.root, cwd=self.cwd, environ={}))
             self.assertEqual((calls, off.loaded), ([], []))
             self.settings["entry_points"] = True
@@ -114,7 +114,7 @@ class EntryPointTest(TempRoot):
         self.settings["extensions"] = ["nope_ext"]
         self.write_settings()
         env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
-        out = subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), "doctor"], cwd=self.cwd, env=env, capture_output=True, text=True)
+        out = subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "doctor"], cwd=self.cwd, env=env, capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("legacy settings", out.stdout)
         self.assertIn("nope_ext", out.stdout)

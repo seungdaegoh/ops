@@ -22,7 +22,7 @@ class CreateExtensionTest(unittest.TestCase):
         self.assertEqual(self.cli("setup").returncode, 0)
 
     def cli(self, *args, text=""):
-        return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), *args], input=text,
+        return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), *args], input=text,
                               capture_output=True, text=True, env=self.env, timeout=60)
 
     def rows(self):
@@ -70,7 +70,7 @@ class CreateExtensionTest(unittest.TestCase):
 
     def test_no_answer_for_fifteen_seconds_creates_the_default(self):
         started = time.monotonic()
-        process = subprocess.Popen([sys.executable, "-m", "ops.cli", "--root", str(self.root), "stack", "create"],
+        process = subprocess.Popen([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "stack", "create"],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env)
         try:
             self.assertEqual(process.wait(timeout=45), 0)
@@ -104,8 +104,8 @@ class CreateExtensionTest(unittest.TestCase):
     def test_a_failed_attach_leaves_no_folder(self):
         from unittest import mock
 
-        from ops.core.context import Context
-        from ops.ext import scaffold
+        from ops_core.core.context import Context
+        from ops_core.ext import scaffold
 
         ctx = Context.create(self.root, environ={})
         with mock.patch.object(scaffold.StackStore, "attach", side_effect=OSError("disk full")):
@@ -118,7 +118,7 @@ class CreateExtensionTest(unittest.TestCase):
         module = self.root / "grow" / "src" / "ext_grow" / "__init__.py"
         module.write_text(module.read_text().replace(
             "    registry.add_status_section(Status())\n",
-            "    registry.add_status_section(Status())\n    from ops.ext.api import Cycle, Step\n"
+            "    registry.add_status_section(Status())\n    from ops_core.ext.api import Cycle, Step\n"
             "    registry.add_cycle(Cycle('grow-review', [Step('grow-ask', 'attended'), Step('grow-do', 'autonomous')]))\n"),
             encoding="utf-8")
         self.assertEqual(self.cli("stack", "sync").returncode, 0)

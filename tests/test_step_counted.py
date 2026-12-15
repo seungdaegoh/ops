@@ -1,8 +1,8 @@
 """The hook step.counted: emitted once per start/call, always with the same payload shape."""
-from ops.ext.api import Cycle, Step
-from ops.ext.registry import Registry
-from ops.ledger import user_time as ut
-from ops.supervisor.service import begin_step
+from ops_core.ext.api import Cycle, Step
+from ops_core.ext.registry import Registry
+from ops_core.ledger import user_time as ut
+from ops_core.supervisor.service import begin_step
 from tests.helpers import TZ, TempRoot
 
 

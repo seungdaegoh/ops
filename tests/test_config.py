@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from ops.core.config import ConfigError, load_config, normalize_limits
+from ops_core.core.config import ConfigError, load_config, normalize_limits
 from tests.helpers import TempRoot
 
 

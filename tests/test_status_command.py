@@ -1,4 +1,5 @@
 """`ops status`: one read-only view of plan, work, time, budget and extension sections."""
+import os
 import hashlib
 import json
 import subprocess
@@ -13,8 +14,8 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 class StatusCommandTest(TempRoot):
     def run_cli(self, *args, now="2026-11-30T09:00:00", plugin_dir=None):
         self.write_settings()
-        path = str(SRC) + (":" + str(plugin_dir) if plugin_dir else "")
-        return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), "--now", now + TZ, *args],
+        path = str(SRC) + (os.pathsep + str(plugin_dir) if plugin_dir else "")
+        return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now + TZ, *args],
                               cwd=self.cwd, env={"PYTHONPATH": path, "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
     def status(self, **kw):
@@ -85,7 +86,7 @@ class StatusCommandTest(TempRoot):
         self.assertEqual(self.snapshot(), before)
 
     def test_the_last_collection_report_of_ledger_sync_is_shown_as_a_collection_state(self):
-        pkg = self.plugin("from ops.ext.api import CollectResult\n"
+        pkg = self.plugin("from ops_core.ext.api import CollectResult\n"
                           "class Src:\n    name = 'product'\n    def collect(self, ctx, since, until):\n        return CollectResult(events=[], ok=False, error='offline', last_success=None, covered=(since, until))\n"
                           "def register(r):\n    r.add_usage_source(Src())\n")
         self.assertEqual(self.status(plugin_dir=pkg)["collection"]["sources"], [{"source": "product", "collected": False}])

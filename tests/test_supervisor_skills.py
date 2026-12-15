@@ -1,9 +1,9 @@
-from ops.ext.registry import Registry
-from ops.ext.stacks import StackStore
+from ops_core.ext.registry import Registry
+from ops_core.ext.stacks import StackStore
 from pathlib import Path
 
-from ops.supervisor.skills import core_skill_root, internal_skill_names, list_attached_skills, read_internal_skill
-from ops.core.context import Context
+from ops_core.supervisor.skills import core_skill_root, internal_skill_names, list_attached_skills, read_internal_skill
+from ops_core.core.context import Context
 
 
 def test_core_provides_all_internal_procedures_but_only_one_user_entry():

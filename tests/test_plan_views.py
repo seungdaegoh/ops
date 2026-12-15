@@ -4,8 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ops.core.context import Context
-from ops.plan.views import ViewStore
+from ops_core.core.context import Context
+from ops_core.plan.views import ViewStore
 from tests.helpers import TZ, TempRoot
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -14,7 +14,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 class PlanViewsTest(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00"):
         self.write_settings()
-        return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), "--now", now + TZ, *args],
+        return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now + TZ, *args],
                               cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
     def add(self, *extra, now="2026-11-30T09:00:00"):

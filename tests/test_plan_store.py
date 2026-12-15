@@ -4,8 +4,8 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 
-from ops.core.context import Context
-from ops.plan.store import PlanStore
+from ops_core.core.context import Context
+from ops_core.plan.store import PlanStore
 
 
 def make_store(tmp_path):

@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from ops.ledger import user_time as ut
+from ops_core.ledger import user_time as ut
 from tests.helpers import TZ, TempRoot
 
 
@@ -113,8 +113,8 @@ class UserTimeTest(TempRoot):
         self.assertFalse(ut.add_wait(ctx, "chat", 10, "wait:W-1", "n"))
 
     def test_work_accounted_hook_feeds_user_time_when_configured(self):
-        from ops.core.config import load_config
-        from ops.ext.loader import load_extensions
+        from ops_core.core.config import load_config
+        from ops_core.ext.loader import load_extensions
         self.settings["user_time"]["wait_step"] = "chat"
         self.write_settings()
         reg = load_extensions(load_config(self.root, cwd=self.cwd, environ={}))

@@ -2,9 +2,9 @@ import itertools
 import unittest
 from datetime import datetime
 
-from ops.ledger import ai_time, ledger as led
-from ops.ledger.events import make_event
-from ops.work import record as wr
+from ops_core.ledger import ai_time, ledger as led
+from ops_core.ledger.events import make_event
+from ops_core.work import record as wr
 from tests.helpers import TZ, TempRoot, at
 
 
@@ -81,7 +81,7 @@ class AiTimeTest(TempRoot):
         self.assertLessEqual(w["b"], w["a"])
 
     def test_gate_judges_hours_on_b_and_logs_both(self):
-        from ops.ledger import gate
+        from ops_core.ledger import gate
         self.settings["limits"] = {"tokens": 10**9, "execution_hours": 1.0}
         self.rec("a1", 0.8, "2026-11-30T10:40:00" + TZ)
         self.rec("a2", 0.8, "2026-11-30T10:40:00" + TZ)                    # A = 1.6 (over 1.0), B = 0.8 (under)

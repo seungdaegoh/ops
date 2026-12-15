@@ -30,6 +30,12 @@ cd ops/
 ops --root .. checkup  # settings, state folder, and plug-ins for my_project/
 ```
 
+Nothing is installed with pip. `ops` in the commands of this document stands for `python <checkout>/run.py`,
+which puts the checkout's own `src` folder on the import path itself, so it works from any current folder. The
+checkout also holds two launchers, `ops` (sh) and `ops.cmd` (Windows); put the checkout folder on your PATH, or
+call the launcher by its path, to type just `ops --root . status`. The Python package is `ops_core`
+(`from ops_core.cli import main`).
+
 The clone already includes the `skills/` tree and `plan/`, `autonomy/`, `work/`,
 `user-time/`, and `solving/`. `./setup` also creates `attached.json`, the list of
 attached libraries. It stays local: Git ignores it, so what you attach is not
@@ -113,7 +119,7 @@ A clock that is in a week before the ledger's week is refused (exit 2) and nothi
 
 ## Person time from conversation logs
 
-A new `ops.json` from `setup` lists `ops.extensions.conversation_logs` in `"extensions"`; an existing `ops.json` is not
+A new `ops.json` from `setup` lists `ops_core.extensions.conversation_logs` in `"extensions"`; an existing `ops.json` is not
 changed, and removing the name from the list restores the wall clock. With the extension an attended step costs the time the
 person was there instead of its wall-clock time, from the turn times in the logs Claude Code and Codex write for this project.
 A pause of `user_time.away_minutes` (default 10) or more counts 1 minute and drops the AI turn just before it. Time already
@@ -151,7 +157,7 @@ Modules listed there are loaded without the code review that `stack attach` does
 ## Tests
 
 ```sh
-pip install -e '.[test]'
+pip install pytest          # the only thing pip is used for
 python -m pytest -q
 ```
 

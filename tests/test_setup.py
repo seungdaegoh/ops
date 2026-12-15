@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from ops.cli import main
-from ops.core.paths import state_dir
+from ops_core.cli import main
+from ops_core.core.paths import state_dir
 
 
 def test_setup_creates_design_10_1_layout_and_is_idempotent(tmp_path, capsys):
@@ -104,8 +104,8 @@ def test_setup_uses_cloned_ops_checkout_as_state_and_parent_as_workspace(tmp_pat
     root = tmp_path / "my_project"
     checkout = root / "ops"
     (checkout / ".git").mkdir(parents=True)
-    (checkout / "src" / "ops").mkdir(parents=True)
-    (checkout / "src" / "ops" / "cli.py").write_text("# core\n")
+    (checkout / "src" / "ops_core").mkdir(parents=True)
+    (checkout / "src" / "ops_core" / "cli.py").write_text("# core\n")
     (checkout / "pyproject.toml").write_text('[project]\nname = "ops"\n')
     (checkout / "README.md").write_text("# Core source README\n")
 
@@ -152,7 +152,7 @@ def test_the_stack_registry_is_local_and_a_clone_without_it_still_owns_its_state
 
 def test_talk_tells_the_agent_that_an_attached_library_is_read_only():
     core = Path(__file__).resolve().parents[1]
-    for rel in ("skills/talk/SKILL.md", "src/ops/skills/talk/SKILL.md"):
+    for rel in ("skills/talk/SKILL.md", "src/ops_core/skills/talk/SKILL.md"):
         assert "The library is read-only" in (core / rel).read_text(encoding="utf-8"), rel
 
 

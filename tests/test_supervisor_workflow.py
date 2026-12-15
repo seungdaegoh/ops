@@ -1,8 +1,8 @@
 
 import unittest
-from ops.ext.api import Cycle, Step
-from ops.ext.registry import Registry
-from ops.supervisor.workflow import present_completed_run, route_request, step_kind
+from ops_core.ext.api import Cycle, Step
+from ops_core.ext.registry import Registry
+from ops_core.supervisor.workflow import present_completed_run, route_request, step_kind
 
 
 class SupervisorWorkflowTest(unittest.TestCase):

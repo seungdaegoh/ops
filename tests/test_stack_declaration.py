@@ -8,15 +8,15 @@ import sys
 from pathlib import Path
 
 
-from ops.core.context import Context
-from ops.ext.registry import Registry
-from ops.ext.stacks import StackStore, inspect_stack
-from ops.plan.view import sync_view
+from ops_core.core.context import Context
+from ops_core.ext.registry import Registry
+from ops_core.ext.stacks import StackStore, inspect_stack
+from ops_core.plan.view import sync_view
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 MODULE = '''
-from ops.ext.api import Cycle, Step
+from ops_core.ext.api import Cycle, Step
 
 def _boom(event, ctx, payload):
     raise RuntimeError("hook broke")
@@ -30,7 +30,7 @@ def register(registry):
 def cli(ws, *args, stdin=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("OPS")}
     env.update(PYTHONPATH=str(SRC), PYTHONDONTWRITEBYTECODE="1")
-    return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(ws), *args],
+    return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(ws), *args],
                           capture_output=True, text=True, env=env, input=stdin, cwd=str(ws))
 
 

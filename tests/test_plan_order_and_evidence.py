@@ -1,6 +1,6 @@
 """Which items may run (dependencies, cycles, blocked) and what completing a run item needs (verification)."""
-from ops.plan import PlanStore
-from ops.plan.order import readiness
+from ops_core.plan import PlanStore
+from ops_core.plan.order import readiness
 
 from tests.helpers import TempRoot
 from tests.test_step_commands import StepCommandTest

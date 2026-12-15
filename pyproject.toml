@@ -15,10 +15,13 @@ dependencies = []          # standard library only
 test = ["pytest"]
 
 [project.scripts]
-ops = "ops.cli:main"
+ops = "ops_core.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-ops = ["skills/**/*.md"]
+ops_core = ["skills/**/*.md"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]     # tests run against the checkout; nothing is installed

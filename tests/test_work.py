@@ -5,8 +5,8 @@ import json
 import unittest
 from argparse import Namespace
 
-from ops.ledger import ledger as led
-from ops.work import record as wr
+from ops_core.ledger import ledger as led
+from ops_core.work import record as wr
 from tests.helpers import TZ, TempRoot
 
 

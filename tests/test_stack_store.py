@@ -1,6 +1,6 @@
-from ops.core.context import Context
-from ops.ext.registry import Registry
-from ops.ext.stacks import StackStore, inspect_stack
+from ops_core.core.context import Context
+from ops_core.ext.registry import Registry
+from ops_core.ext.stacks import StackStore, inspect_stack
 
 
 def make_ctx(tmp_path):

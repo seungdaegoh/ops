@@ -1,8 +1,8 @@
 import json
 import unittest
 
-from ops.ledger import gate, ledger as led
-from ops.ledger.events import make_event
+from ops_core.ledger import gate, ledger as led
+from ops_core.ledger.events import make_event
 from tests.helpers import TZ, TempRoot, at
 
 
@@ -33,7 +33,7 @@ class LedgerTest(TempRoot):
     def test_legacy_transcript_replay_keeps_the_original_event(self):
         ctx = self.ctx()
         old = usage("turn:p1", 35, 0.25, "2026-11-29T09:00:00" + TZ)
-        old.update(source="ops/session_usage.py:s1", basis="measured_session_transcript", tokens_known=True, cache_read_tokens=12)
+        old.update(source="ops_core/session_usage.py:s1", basis="measured_session_transcript", tokens_known=True, cache_read_tokens=12)
         led.write_ledger(ctx, old)
         replay = dict(old, source="release_ops_ext.claude_code:s1", spans=[["2026-11-29T08:45:00" + TZ, "2026-11-29T09:00:00" + TZ]], span_basis="measured")
         self.assertEqual(led.write_ledger(ctx, replay)["events"], [old])

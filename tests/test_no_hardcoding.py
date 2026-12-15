@@ -43,9 +43,9 @@ class NoHardcodingTest(unittest.TestCase):
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 for pat in BANNED:
                     relative = path.relative_to(SRC).as_posix()
-                    if pat == r"todo\.md" and relative in ("ops/plan/view.py", "ops/cli.py", "ops/supervisor/setup.py"):
+                    if pat == r"todo\.md" and relative in ("ops_core/plan/view.py", "ops_core/cli.py", "ops_core/supervisor/setup.py"):
                         continue  # the generated plan view and the setup command share this workspace contract
-                    if pat == r"\bops/" and relative in ("ops/cli.py", "ops/supervisor/setup.py"):
+                    if pat == r"\bops/" and relative in ("ops_core/cli.py", "ops_core/supervisor/setup.py"):
                         continue  # setup implements the configurable default state directory contract
                     if pat == "leader" and "extensions" in path.parts:
                         continue            # plug-in vocabulary may use the word; the core may not

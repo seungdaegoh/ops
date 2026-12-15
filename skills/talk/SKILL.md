@@ -7,7 +7,7 @@ description: Use for any request to think, plan, run, continue, check status, di
 
 This is the only user-facing Ops Core skill. It is where ideas are gathered and where the work is carried through to the end; the name does not mean the skill only chats. The name `supervise` is reserved for a possible future skill and is not installed. Never ask the user to invoke internal skills or accounting commands.
 
-Commands are `ops --root <workspace> ...` (`python3 -m ops.cli` is the same program). Core never reads the content of the work: you decide what to do, Core keeps the order and the accounting.
+Commands are `ops --root <workspace> ...` (`python3 -m ops_core.cli` is the same program). Core never reads the content of the work: you decide what to do, Core keeps the order and the accounting.
 
 ## 1. Start and time
 

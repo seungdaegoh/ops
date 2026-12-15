@@ -1,5 +1,5 @@
-from ops.core.context import Context
-from ops.supervisor.workspace import initialize_workspace
+from ops_core.core.context import Context
+from ops_core.supervisor.workspace import initialize_workspace
 
 
 def make_ctx(root, state):
@@ -79,7 +79,7 @@ def test_the_name_supervise_is_never_installed_as_a_pointer(tmp_path):
 
 def test_plan_show_tells_when_the_edited_copy_of_the_view_is_waiting(tmp_path, capsys):
     import json
-    from ops import cli
+    from ops_core import cli
     root = tmp_path / "project"
     root.mkdir()
     (root / "ops.json").write_text(json.dumps({"state_dir": str(tmp_path / "state")}), encoding="utf-8")
