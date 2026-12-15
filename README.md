@@ -15,6 +15,21 @@ A small, dependency-free core for tracking AI-assisted work: **work records**, a
 - **Plug-ins** — usage collectors, status sections, hooks and commands attach through a registry. The core never imports
   a plug-in. A collector that fails is reported and never blocks work; a failure is not treated as zero usage.
 
+## How work is coordinated
+
+`talk` is the user's entry point. `plan` breaks the goal into tasks, and `orchestrate`
+selects the next approved action. `execute-task` and `improve-result` produce an
+output result for `verify-result` to check against the task's criteria.
+The verdict returns to `orchestrate`, which can continue, improve, or stop.
+Once the required results are ready, `verify-result` checks the combined
+result against the request. If the overall goal is unmet and work remains
+within scope, the flow returns to `plan`. Otherwise `talk` reports the result
+or explains the blocker. The output result is an artifact, not a separate skill.
+
+![Ops Core task orchestration](docs/diagrams/ops-core-workflow.png)
+
+[Editable vector diagram](docs/diagrams/ops-core-workflow.svg)
+
 ## Clone, set up, and try
 
 ```sh
