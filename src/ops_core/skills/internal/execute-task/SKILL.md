@@ -14,7 +14,7 @@ One work record linked to the item (`step begin` starts or reuses it, `step end`
 ## Commands
 Close an open attended step (`step end talk`) before you start an autonomous step. A time the user names for the run (tonight, overnight) is not a new question: their request is the permission, and Core has no scheduler, so run the step now unless your host can schedule it.
 
-1. `step begin <step> --task <item id>` prints `work_id`. Exit 3: the time limit is reached; save, tell the user when it reopens (the message says), and stop. Exit 4: ask the user to continue or stop; on continue run `time ack` and `step begin` again.
+1. `step begin <step> --task <item id>` prints `work_id` and `target`, the folder for the output of this work: write the files you produce there. Exit 3: the time limit is reached; save, tell the user when it reopens (the message says), and stop. Exit 4: ask the user to continue or stop; on continue run `time ack` and `step begin` again.
 2. Before every model call: `ledger gate --module <kind of request>`. Exit 1 (`allowed` false): do not make the call; record why, tell the user, stop this item.
 3. While working: `work checkpoint <work_id> --note "<what is done>"` after each meaningful part.
 4. When the work is done or stops, read `verify-result` and then `finalize-work` again, and close it that way. It marks the item `completed` only when every `acceptance` line is met (otherwise `in_progress` or `blocked` with `open_questions`), records what is left, ends the step and writes the report.

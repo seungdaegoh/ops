@@ -17,7 +17,7 @@ def test_sync_view_writes_owned_plan_view(tmp_path):
     result = sync_view(c, [{"id": "T-1", "title": "Implement", "status": "ready", "acceptance": ["tests pass"]}])
     view = (c.root / "todo.md").read_text(encoding="utf-8")
     assert result["written"] is True
-    assert "T-1 — Implement" in view
+    assert "T01 Implement (T-1)" in view
     assert "<!-- ops: generated plan view" in view
 
 
@@ -38,7 +38,7 @@ def test_sync_view_backs_up_edits_before_regenerating(tmp_path):
     result = sync_view(c, [{"id": "T-2", "title": "New", "status": "planned", "acceptance": []}], path)
     assert result["backup"]
     assert Path(result["backup"]).read_text(encoding="utf-8").endswith("manual edit\n")
-    assert "T-2 — New" in path.read_text(encoding="utf-8")
+    assert "T01 New (T-2)" in path.read_text(encoding="utf-8")
 
 
 def test_a_view_written_under_the_old_entry_name_is_still_recognized_as_owned(tmp_path):

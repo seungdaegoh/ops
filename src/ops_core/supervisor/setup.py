@@ -74,7 +74,9 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
     config = dict(_CONFIG_TEMPLATE)
     if config_exists:
         config = None
-    elif state_dir:
+    else:
+        config["project"] = {"name": root.name}      # the folder name is the first guess; the user can add a `code` and a `target`
+    if config is not None and state_dir:
         try:
             config["state_dir"] = chosen.relative_to(root).as_posix()
         except ValueError:

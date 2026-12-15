@@ -45,6 +45,7 @@ In a `run` or `solve` request `orchestrate` chooses the next action from the ver
 - Work handed over by another party: a reply that accepts it names, in the reply file, the starting point the work will continue from (the revision, tag or folder the package names, or the one you chose), so the other party can check it before work starts.
 - Limits: never ask the user to set limits. Show those in force and go on. Before every AI call run `ledger gate --module <kind>`; if it refuses, do not make the call. Usage is collected automatically; never ask for token totals.
 - Work: one work record per unit of work, linked to the plan item (`step begin … --task <id>`, `step end`). Plan, work and attempt history stay linked by stable IDs.
+- Output: `step begin` for the work prints `target`, the folder for its output (the item's `target`, else the project's, else a folder named after the project next to the state folder). Put the files the work produces there, not elsewhere in the workspace, and name the folder when you report. Core creates and records it; it does not check what is written.
 - Approval: never run code, attach a stack or hand over a plan file without the user's approval of exactly what was shown.
 - Plan: `plan show` names the owner. Core owns it: change it with `plan upsert`. A stack owns it: Core only reads.
 - Judgment steps: first a quiet Core check of the records, then the extension's review if one is attached and approved, then merge and save with `plan upsert` / `plan view add`. Without an extension, Core's view alone.

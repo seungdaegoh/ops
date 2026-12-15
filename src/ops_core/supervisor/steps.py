@@ -13,7 +13,7 @@ import sys
 from datetime import datetime
 
 from ops_core.ledger import user_time
-from ops_core.plan import PlanStore, sync_view
+from ops_core.plan import PlanStore, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor.service import begin_step, finish_step
@@ -57,6 +57,16 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         if held:
             print("ops: not started. %s" % "; ".join(held), file=sys.stderr)
             return 1
+    wants_target = kind != "attended" or bool(tasks)     # a plain conversation produces no output folder
+    items = _items_of(ctx, tasks) if wants_target else []
+    if wants_target:
+        try:
+            target = project.target_for(ctx, items)
+            if target.exists() and not target.is_dir():
+                raise ValueError("the target %s exists and is not a folder" % target)
+        except ValueError as exc:
+            print("ops: not started. %s" % exc, file=sys.stderr)
+            return 1
     timed = user_time.run(ctx, registry, "start" if kind == "attended" else "call", step, mode)
     messages = _say(timed)
     out = {"step": step, "kind": kind, "started": False, "work_id": None, "reused": False, "messages": messages}
@@ -76,12 +86,30 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         state = store.load(work_id)
         out.update(retry_of=state["retry_of"], attempt_no=state["attempt_no"])
     out.update(started=True, work_id=work_id, reused=bool(reused))
+    if wants_target and work_id:
+        out.update(_make_target(ctx, store, work_id, items, reused))
     if work_id:
         _link_plan_items(ctx, work_id, tasks)
     if work_id is None:
         out["messages"].append("work not recorded: the entrypoint %r is excluded by policy" % step)
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
+
+
+def _items_of(ctx, tasks):
+    """The plan items named by `tasks` in Core's own plan (a plan owned by a stack is not read here)."""
+    if not tasks or plan_owner(ctx.config):
+        return []
+    by_id = {item["id"]: item for item in PlanStore(ctx).list()}
+    return [by_id[task] for task in tasks if task in by_id]
+
+
+def _make_target(ctx, store, work_id, items, reused):
+    """Create the output folder of the work, say where it is, and note it on a new work. Core never checks what is written there."""
+    path, created = project.ensure_target(ctx, items)
+    if not reused:
+        store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": "output folder: %s" % path, "refs": [str(path)]})
+    return {"target": str(path), "target_created": created}
 
 
 def _retry_of(store, step, tasks, work_id, reason):

@@ -5,6 +5,7 @@ import re
 import tempfile
 
 from ops_core.core.lock import lock_exclusive, replace_atomic, unlock
+from ops_core.plan import project
 
 # a line of the source list: bullet, optional [boxes] and [tags], the first word, the rest
 _LIST_LINE = re.compile(r"^\s*[-*]\s+(?:\[[^\]]*\]\s*)*(\S+)\s+(.*)$")
@@ -37,6 +38,7 @@ class PlanStore:
     SCHEMA_VERSION = 1
 
     def __init__(self, ctx):
+        self.ctx = ctx
         self.root = ctx.root
         self.path = ctx.state_dir / "plan" / "items.json"
         self.lock_path = self.path.with_suffix(".lock")
@@ -81,6 +83,15 @@ class PlanStore:
                 if not prior:
                     self._check_written_id(item, items)
                 updated = dict(item)
+                if prior:
+                    for key in ("number", "project"):      # given once, when the item is created; a revision keeps them
+                        if key in prior and key not in updated:
+                            updated[key] = prior[key]
+                else:
+                    code = project.item_code(self.ctx, updated)
+                    if code and "project" not in updated:
+                        updated["project"] = code
+                    updated.setdefault("number", project.next_number(self.ctx, updated, items))
                 updated.setdefault("depends_on", [])
                 updated.setdefault("work_ids", list(prior.get("work_ids", [])) if prior else [])    # a link Core made survives a status change
                 self._check_leftovers(updated, prior, items)
