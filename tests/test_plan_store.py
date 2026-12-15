@@ -40,8 +40,12 @@ class PlanStoreTest(unittest.TestCase):
         tmp_path = self.fresh()
         store = make_store(tmp_path)
         at = datetime(2026, 12, 8, tzinfo=timezone.utc)
-        with self.assertRaisesRegex(ValueError, "requires id"):
-            store.upsert({"title": "missing id"}, at)
+        with self.assertRaisesRegex(ValueError, "requires title and status"):
+            store.upsert({"id": "T-1", "title": "missing status"}, at)
+        with self.assertRaisesRegex(ValueError, "requires title and status"):
+            store.upsert({"id": "", "title": "empty id", "status": "planned", "open_questions": ["?"]}, at)
+        made = store.upsert({"title": "no id: Core numbers it", "status": "planned", "open_questions": ["?"]}, at)
+        assert made["id"] == "T-01" and made["number"] == 1
         with self.assertRaisesRegex(ValueError, "unsupported plan status"):
             store.upsert({"id": "T-2", "title": "bad", "status": "unknown", "acceptance": ["ok"]}, at)
 
