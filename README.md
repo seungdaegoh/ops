@@ -23,18 +23,24 @@ cd my_project/
 git clone https://github.com/seungdaegoh/ops.git ops
 ls ops/                       # skills/ and the state folders are already present
 ./ops/setup                 # from my_project/; creates workspace files here
-ops --root . checkup
+ops/ops --root . checkup
 # Or use the checkout-relative form:
 cd ops/
 ./setup                     # state stays here; workspace files go in ../
-ops --root .. checkup  # settings, state folder, and plug-ins for my_project/
+./ops --root . checkup  # settings, state folder, and plug-ins for my_project/
 ```
 
 Nothing is installed with pip. `ops` in the commands of this document stands for `python <checkout>/run.py`,
 which puts the checkout's own `src` folder on the import path itself, so it works from any current folder. The
-checkout also holds two launchers, `ops` (sh) and `ops.cmd` (Windows); put the checkout folder on your PATH, or
-call the launcher by its path, to type just `ops --root . status`. The Python package is `ops_core`
-(`from ops_core.cli import main`).
+checkout also holds two launchers, `ops` (sh) and `ops.cmd` (Windows). Call the launcher by its path
+(`ops/ops --root . status` from the workspace, `./ops --root . status` from inside the checkout), or put the
+checkout folder on your PATH to type just `ops --root . status`. If `ops/ops` says `Permission denied`, the
+launcher lacks its execute bit: run `chmod +x ops/ops` once (or call it as `sh ops/ops ...`). The Python
+package is `ops_core` (`from ops_core.cli import main`).
+
+`--root .` means the workspace from either folder. The checkout folder is never a workspace root itself, so when
+`--root` is omitted or resolves to the checkout, `run.py` uses its parent folder instead; `--root ..` from inside
+the checkout and an absolute path give the same result.
 
 The clone already includes the `skills/` tree and `plan/`, `autonomy/`, `work/`,
 `user-time/`, and `solving/`. `./setup` also creates `attached.json`, the list of
