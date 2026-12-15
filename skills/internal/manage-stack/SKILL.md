@@ -1,4 +1,4 @@
-# Internal procedure: attach-stack
+# Internal procedure: manage-stack
 
 Attach an extension or another library. Commands are `ops --root <workspace> stack ...`. Never edit the library or `ops.json` yourself.
 

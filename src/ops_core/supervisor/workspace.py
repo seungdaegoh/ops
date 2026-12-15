@@ -14,6 +14,9 @@ _LEGACY_MARKER = "<!-- pointer made by release-ops;"   # pointers written before
 def _ours(text):
     return _MARKER in text or _LEGACY_MARKER in text
 _RETIRED_ENTRY_NAMES = ("supervise",)   # earlier names of the entry skill; reserved, never installed
+# Internal procedures renamed in the target design: old name -> new name. Setup removes only Core's own copy of an old name.
+_RETIRED_INTERNAL_NAMES = {"run": "execute-task", "wrap-up-run": "finalize-work",
+                           "diagnose-run": "diagnose-work", "attach-stack": "manage-stack"}
 
 
 def initialize_workspace(ctx, tools="auto"):
@@ -37,6 +40,7 @@ def initialize_workspace(ctx, tools="auto"):
         raise ValueError("unsupported agent tool: %s" % sorted(invalid)[0])
 
     _remove_retired_entry(ctx, state_skills, selected)
+    retired_internal = _remove_retired_internal(state_skills)
     master = state_skills / "talk" / "SKILL.md"
     digest = hashlib.sha256(master.read_bytes()).hexdigest()
     installed, conflicts = [], []
@@ -52,7 +56,8 @@ def initialize_workspace(ctx, tools="auto"):
                 "Internal procedures are not separate agent skills.\n" % (_description(master), _MARKER, relative_master, digest[:16]))
         _write_if_changed(pointer, body.encode("utf-8"))
         installed.append(str(pointer))
-    return {"state_skills": str(state_skills), "master": str(master), "pointers": installed, "conflicts": conflicts}
+    return {"state_skills": str(state_skills), "master": str(master), "pointers": installed, "conflicts": conflicts,
+            "retired_internal": retired_internal}
 
 
 def _description(master):
@@ -95,3 +100,27 @@ def _remove_retired_entry(ctx, state_skills, selected):
                     pointer.parent.rmdir()
                 except OSError:
                     pass   # the folder holds something else of the user's
+
+
+def _remove_retired_internal(state_skills):
+    """Drop Core's own copy of an internal procedure under an old name, so an update leaves one name per procedure.
+
+    A file counts as Core's own only when its first line is the header Core wrote for that name; any other file,
+    and any other file in that folder, stays where it is.
+    """
+    removed = []
+    for old, new in _RETIRED_INTERNAL_NAMES.items():
+        folder = state_skills / "internal" / old
+        master = folder / "SKILL.md"
+        if not master.is_file() or not (state_skills / "internal" / new / "SKILL.md").is_file():
+            continue
+        first = master.read_text(encoding="utf-8", errors="replace").splitlines()[:1]
+        if first != ["# Internal procedure: %s" % old]:
+            continue
+        master.unlink()
+        try:
+            folder.rmdir()
+        except OSError:
+            pass   # the folder holds something else of the user's
+        removed.append(old)
+    return removed

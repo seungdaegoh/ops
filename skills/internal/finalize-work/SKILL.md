@@ -1,4 +1,4 @@
-# Internal procedure: wrap-up-run
+# Internal procedure: finalize-work
 
 Close a run honestly: check the outcome against the criteria, make sure the records agree, and list what is left.
 
@@ -13,7 +13,7 @@ The plan item's final status (`plan upsert`); the work outcome (`step end --outc
 
 ## Commands
 Read this procedure again after the work, even if you read it at the start, and take the steps one at a time: do not put them into one command.
-1. Compare every `acceptance` line with what exists.
+1. Take the verdict of `verify-result` for every `acceptance` line; if none was made, compare each line with what exists.
 2. Find the leftovers. A leftover is anything the item names (its title, its source text) or the work turned up that was not done or is not covered by the acceptance. Meeting the acceptance does not make the rest done. First save each leftover as its own plan item: id `<item id>-F<n>`, status `planned`, with `open_questions`.
 3. Then `plan upsert` the item, `completed` only when every acceptance line is met, with `leftovers`: the ids from step 2, or `[]` when there is none. The program refuses a completed item that was run without it.
 4. `step end <step> --outcome … --report <path>` if the work is still open (exit 1 means accounting is incomplete: repeat it), then `step check` must show nothing open for this work.

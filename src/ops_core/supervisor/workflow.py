@@ -7,26 +7,28 @@ attended/autonomous step; a cycle or the `user_time` settings must declare it.
 from ops_core.ledger import user_time
 
 
+_RUN = ("orchestrate", "execute-task", "verify-result", "finalize-work")
+
 _ROUTES = {
     "plan": ("request-intake", "plan"),
-    "run": ("run", "wrap-up-run"),
+    "run": _RUN,
     "status": ("status",),
-    "diagnose": ("diagnose-run",),
-    "solve": ("diagnose-run", "solve-problem", "wrap-up-run"),
+    "diagnose": ("diagnose-work",),
+    "solve": ("diagnose-work", "solve-problem", "verify-result", "orchestrate", "finalize-work"),
     "review-plan": ("review-plan",),
     "improve-extension": ("improve-extension-skill",),
-    "attach": ("attach-stack",),
+    "attach": ("manage-stack",),
     "create-extension": ("create-extension",),
-    "list-stacks": ("attach-stack",),
-    "sync": ("attach-stack",),
-    "detach": ("attach-stack",),
+    "list-stacks": ("manage-stack",),
+    "sync": ("manage-stack",),
+    "detach": ("manage-stack",),
 }
 
 _RETRY_TARGETS = {
-    "run": ("run", "wrap-up-run"),
-    "execution": ("run", "wrap-up-run"),
+    "run": _RUN,
+    "execution": _RUN,
     "plan": ("review-plan",),
-    "problem": ("solve-problem", "wrap-up-run"),
+    "problem": ("solve-problem", "verify-result", "finalize-work"),
 }
 
 

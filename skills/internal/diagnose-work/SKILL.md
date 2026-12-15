@@ -1,4 +1,4 @@
-# Internal procedure: diagnose-run
+# Internal procedure: diagnose-work
 
 Explain why a work ended as it did, from records, and say what would change the result. A judgment procedure: see the two-view review in the entry skill.
 

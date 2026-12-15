@@ -12,7 +12,7 @@ A retry request from one of three paths: (1) the user asks to redo something; (2
 Nothing itself. The target procedure writes its own records, linked to the earlier ones: earlier plans, work ids, checkpoints, reports and attempt history are never deleted.
 
 ## Commands
-1. Decide the target from the request and the records: execution or interrupted work → `run` (continue from the newest valid checkpoint and the same `task_ids`); plan, criteria or order → `review-plan`; unresolved problem or new evidence → `solve-problem`.
+1. Decide the target from the request and the records: execution or interrupted work → `orchestrate` (continue from the newest valid checkpoint and the same `task_ids`); plan, criteria or order → `review-plan`; unresolved problem or new evidence → `solve-problem`.
 2. Before repeating an action, check whether it can duplicate an outside effect. If safety cannot be judged, ask.
 3. Hand over to the target; it applies the step's declared kind, the time rule, the gate and the hooks again. A retry is not a new step kind or cycle.
 4. Never start a retry by yourself, and never loop on a failure: Core's autonomous steps must not burn the budget repeating one.

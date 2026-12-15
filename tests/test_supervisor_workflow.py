@@ -7,9 +7,22 @@ from ops_core.supervisor.workflow import present_completed_run, route_request, s
 
 class SupervisorWorkflowTest(unittest.TestCase):
     def test_routes_retries_to_the_requested_internal_workflow(self):
-        assert route_request("retry", "run") == ("run", "wrap-up-run")
+        run = ("orchestrate", "execute-task", "verify-result", "finalize-work")
+        assert route_request("retry", "run") == run
+        assert route_request("retry", "execution") == run
         assert route_request("retry", "plan") == ("review-plan",)
-        assert route_request("retry", "problem") == ("solve-problem", "wrap-up-run")
+        assert route_request("retry", "problem") == ("solve-problem", "verify-result", "finalize-work")
+
+    def test_requests_use_the_new_internal_names_only(self):
+        assert route_request("run") == ("orchestrate", "execute-task", "verify-result", "finalize-work")
+        assert route_request("diagnose") == ("diagnose-work",)
+        assert route_request("solve") == ("diagnose-work", "solve-problem", "verify-result", "orchestrate", "finalize-work")
+        for intent in ("attach", "list-stacks", "sync", "detach"):
+            assert route_request(intent) == ("manage-stack",)
+        old = {"run", "wrap-up-run", "diagnose-run", "attach-stack"}
+        from ops_core.supervisor.workflow import _ROUTES, _RETRY_TARGETS
+        used = {name for names in list(_ROUTES.values()) + list(_RETRY_TARGETS.values()) for name in names}
+        assert not used & old
 
     def test_retry_requires_a_specific_target_and_does_not_replay_cycle(self):
         with self.assertRaisesRegex(ValueError, "retry requires target"):

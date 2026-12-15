@@ -31,6 +31,8 @@ class NoHardcodingTest(unittest.TestCase):
                         continue  # setup documents its safety behavior and generated plan/state paths
                     if path.name == "README.md" and pat == r"todo\.md" and "both agent pointers" in line:
                         continue  # setup documents the generated plan view beside those pointers
+                    if path.name == "README.md" and pat == r"\bops/" and "ops/ops" in line:
+                        continue  # the launcher is called by its path from the workspace
                     if path.name == "README.md" and pat == r"\bops/" and "unowned `ops/` directory" in line:
                         continue  # document the setup collision guard
                     if re.search(pat, line):

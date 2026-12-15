@@ -14,7 +14,7 @@ The new attempt linked to the problem: a plan item (or a new revision) with `acc
 ## Commands
 1. Define the failure or question in one sentence; list plausible causes; pick one bounded attempt.
 2. Core's quiet check and the extension's review (see the entry skill); merge; `plan upsert` the attempt, `plan view add` the views.
-3. Run it through `run`; wrap up with `wrap-up-run`.
+3. Run it through `execute-task`, check it with `verify-result`, and wrap up with `finalize-work`.
 
 ## Ask the user when
 The attempt costs more than the remaining budget allows, changes a constraint, or two attempts are equally plausible and differ in effect.

@@ -22,18 +22,20 @@ Sort the request into one intent. The internal skills run in the order shown. `j
 | Intent | Internal skills, in order | Judgment |
 |---|---|---|
 | `plan` | `request-intake` → `plan` | yes |
-| `run` | `run` → `wrap-up-run` | no |
+| `run` | `orchestrate` → `execute-task` → `verify-result` → `finalize-work` | no |
 | `status` | `status` | no |
-| `diagnose` | `diagnose-run` | yes |
-| `solve` | `diagnose-run` → `solve-problem` → `wrap-up-run` | yes |
+| `diagnose` | `diagnose-work` | yes |
+| `solve` | `diagnose-work` → `solve-problem` → `verify-result` → `orchestrate` → `finalize-work` | yes |
 | `review-plan` | `review-plan` | yes |
 | `improve-extension` | `improve-extension-skill` | no |
-| `attach` | `attach-stack` | no |
+| `attach` | `manage-stack` | no |
 | `create-extension` | `create-extension` | no |
-| `list-stacks` | `attach-stack` | no |
-| `sync` | `attach-stack` | no |
-| `detach` | `attach-stack` | no |
-| `retry` | `retry-workflow` → target: `run` (target `run` or `execution`), `review-plan` (`plan`), `solve-problem` (`problem`) | by target |
+| `list-stacks` | `manage-stack` | no |
+| `sync` | `manage-stack` | no |
+| `detach` | `manage-stack` | no |
+| `retry` | `retry-workflow` → target: the `run` row (target `run` or `execution`), `review-plan` (`plan`), `solve-problem` (`problem`) | by target |
+
+In a `run` or `solve` request `orchestrate` chooses the next action from the verdicts: `improve-result` for a shortfall with a clear cause (then `verify-result` again), `diagnose-work` when the cause is unclear, `review-plan` when a prerequisite changed. These are not separate intents.
 
 `retry` is reached three ways: the user asks; after a failed, blocked or stopped result you offer the targets and they pick; `status` shows a target with new evidence. Retry never starts by itself. If the target is unclear, ask.
 

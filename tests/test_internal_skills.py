@@ -90,7 +90,7 @@ class SkillTextTest(unittest.TestCase):
                     assert (copy / relative).read_bytes() == source.read_bytes(), "setup would overwrite the edited copy"
 
     def test_the_talk_step_is_closed_before_an_autonomous_step(self):
-        for relative in ("talk", "internal/run"):
+        for relative in ("talk", "internal/execute-task"):
             assert "before you start an autonomous step" in self.text(relative), relative
 
     def test_the_entry_skill_itself_states_the_rules_a_smaller_model_skipped(self):
@@ -99,14 +99,14 @@ class SkillTextTest(unittest.TestCase):
         assert "A title is not a completion criterion" in entry
 
     def test_a_run_is_closed_in_order_with_left_over_work_defined_and_a_fixed_report(self):
-        wrap = self.text("internal/wrap-up-run")
+        wrap = self.text("internal/finalize-work")
         for words in ("Read this procedure again after the work", "leftovers", "was not done or is not covered by the acceptance",
                       "Criteria", "Done", "Not done", "Evidence", "one question: whether to do each of them"):
             assert words in wrap, words
         assert wrap.index("save each leftover") < wrap.index("`plan upsert` the item") < wrap.index("write the report")
 
     def test_left_over_work_is_recorded_without_asking_and_run_only_when_cleared(self):
-        run, wrap, plan = self.text("internal/run"), self.text("internal/wrap-up-run"), self.text("internal/plan")
+        run, wrap, plan = self.text("internal/execute-task"), self.text("internal/finalize-work"), self.text("internal/plan")
         assert "Recording a leftover needs no approval; running it does" in wrap
         assert "`planned` or `cancelled`" in run
         assert "`cancelled`" in plan
@@ -115,7 +115,7 @@ class SkillTextTest(unittest.TestCase):
         assert "save every item it holds" in self.text("internal/plan")
 
     def test_an_answer_is_saved_as_the_whole_sentence(self):
-        for relative in ("talk", "internal/plan", "internal/request-intake", "internal/wrap-up-run"):
+        for relative in ("talk", "internal/plan", "internal/request-intake", "internal/finalize-work"):
             assert "the whole sentence, endings included" in self.text(relative), relative
 
     def test_a_title_is_not_a_completion_criterion_and_the_users_words_are_kept(self):
@@ -126,3 +126,49 @@ class SkillTextTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RenamedProceduresTest(unittest.TestCase):
+    """Internal procedures renamed in the target design: 15 names, no old name left after a setup update."""
+
+    OLD = ("run", "wrap-up-run", "diagnose-run", "attach-stack")
+
+    def test_fifteen_internal_procedures_without_the_old_names(self):
+        names = internal_skill_names()
+        assert len(names) == 15
+        assert not set(self.OLD) & set(names)
+        for name in ("orchestrate", "execute-task", "verify-result", "improve-result", "finalize-work", "diagnose-work", "manage-stack"):
+            assert name in names
+
+    def test_every_name_in_the_routes_is_an_internal_procedure(self):
+        known = set(internal_skill_names())
+        for names in list(_ROUTES.values()) + list(_RETRY_TARGETS.values()):
+            assert set(names) <= known
+
+    def test_no_internal_text_points_to_an_old_name(self):
+        for name in internal_skill_names():
+            text = read_internal_skill(name)
+            for old in ("`wrap-up-run`", "`diagnose-run`", "`attach-stack`"):
+                assert old not in text, "%s still names %s" % (name, old)
+
+    def test_a_setup_update_removes_only_cores_own_old_copies(self):
+        from ops_core.core.context import Context
+        from ops_core.supervisor.workspace import initialize_workspace
+        with tempfile.TemporaryDirectory() as holder:
+            root = Path(holder) / "ws"
+            state = Path(holder) / "state"
+            root.mkdir()
+            ctx = Context.create(root, environ={"OPS_STATE_DIR": str(state)})
+            internal = ctx.state_dir / "skills" / "internal"
+            for old in self.OLD:   # an install made before the rename
+                (internal / old).mkdir(parents=True)
+                (internal / old / "SKILL.md").write_text("# Internal procedure: %s\n\nold text\n" % old, encoding="utf-8")
+            (internal / "wrap-up-run" / "notes.txt").write_text("the user's own file\n", encoding="utf-8")
+            (internal / "attach-stack" / "SKILL.md").write_text("# My own attach procedure\n", encoding="utf-8")
+            result = initialize_workspace(ctx, [])
+            assert sorted(result["retired_internal"]) == ["diagnose-run", "run", "wrap-up-run"]
+            installed = {p.parent.name for p in internal.glob("*/SKILL.md")}
+            assert not installed & {"run", "wrap-up-run", "diagnose-run"}
+            assert (internal / "wrap-up-run" / "notes.txt").is_file()          # the folder holds the user's file
+            assert (internal / "attach-stack" / "SKILL.md").is_file()          # edited header: not Core's copy
+            assert len(installed - {"attach-stack"}) == 15
