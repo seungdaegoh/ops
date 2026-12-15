@@ -1,8 +1,8 @@
 import json
 import unittest
 
-from release_ops.extensions.solving_ledger import SolvingLedger
-from release_ops.ledger.audit_ledger import LedgerError, digest
+from ops.extensions.solving_ledger import SolvingLedger
+from ops.ledger.audit_ledger import LedgerError, digest
 from tests.helpers import TempRoot
 
 CRIT = {"success": "x", "regression": "y", "stop": "z", "restore": "w"}
@@ -104,7 +104,7 @@ class ArchiveTest(TempRoot):
     def test_git_archive_finds_a_deleted_committed_file(self):
         import shutil
         import subprocess
-        from release_ops.extensions.solving_ledger import GitArchive
+        from ops.extensions.solving_ledger import GitArchive
         if not shutil.which("git"):
             self.skipTest("git not installed")
         run = lambda *a: subprocess.run(["git", "-C", str(self.root), *a], capture_output=True, check=True)  # noqa: E731
@@ -123,7 +123,7 @@ class ArchiveTest(TempRoot):
 
 class CoreVocabularyTest(unittest.TestCase):
     def test_core_audit_ledger_does_not_know_the_solving_vocabulary(self):
-        import release_ops.ledger.audit_ledger as core
+        import ops.ledger.audit_ledger as core
         src = open(core.__file__, encoding="utf-8").read()
         for word in ("hypotheses", "experiment_planned", "differentiation", "rung"):
             self.assertNotIn(word, src)

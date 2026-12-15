@@ -6,9 +6,9 @@ import io
 import json
 import unittest
 
-from release_ops.ledger import gate, ledger as led, usage
-from release_ops.ledger.events import make_event
-from release_ops.work import record as wr
+from ops.ledger import gate, ledger as led, usage
+from ops.ledger.events import make_event
+from ops.work import record as wr
 from tests.helpers import TZ, TempRoot, at
 from tests.test_extensions import FakeSource
 

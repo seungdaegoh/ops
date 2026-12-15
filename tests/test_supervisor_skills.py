@@ -1,9 +1,9 @@
-from release_ops.ext.registry import Registry
-from release_ops.ext.stacks import StackStore
+from ops.ext.registry import Registry
+from ops.ext.stacks import StackStore
 from pathlib import Path
 
-from release_ops.supervisor.skills import core_skill_root, internal_skill_names, list_attached_skills, read_internal_skill
-from release_ops.core.context import Context
+from ops.supervisor.skills import core_skill_root, internal_skill_names, list_attached_skills, read_internal_skill
+from ops.core.context import Context
 
 
 def test_core_provides_all_internal_procedures_but_only_one_user_entry():
@@ -19,7 +19,7 @@ def test_core_provides_all_internal_procedures_but_only_one_user_entry():
 def test_attached_skills_are_indexed_internally_without_tool_pointers(tmp_path):
     root = tmp_path / "project"
     root.mkdir()
-    ctx = Context.create(root, environ={"RELEASE_OPS_STATE_DIR": str(tmp_path / "state")})
+    ctx = Context.create(root, environ={"OPS_STATE_DIR": str(tmp_path / "state")})
     stack = root / "lib"
     skill = stack / "skills" / "review"
     skill.mkdir(parents=True)

@@ -1,6 +1,6 @@
-from release_ops.ext.api import Cycle, Step
-from release_ops.ext.registry import Registry
-from release_ops.supervisor.service import begin_step, finish_step, gate_ai_call, save_plan_item
+from ops.ext.api import Cycle, Step
+from ops.ext.registry import Registry
+from ops.supervisor.service import begin_step, finish_step, gate_ai_call, save_plan_item
 from tests.helpers import TempRoot
 
 
@@ -8,7 +8,7 @@ class Source:
     name = "product"
 
     def collect(self, ctx, since, until):
-        from release_ops.ext.api import CollectResult
+        from ops.ext.api import CollectResult
         return CollectResult(events=[], ok=True, last_success=until, covered=(since, until))
 
     def samples(self, ctx, module):

@@ -18,4 +18,4 @@ A diagnosis attached to the item: `plan upsert` with a short note in `open_quest
 The evidence supports two causes that need different actions, or a fix would change scope or limits.
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Separate observed facts from likely causes in everything you write.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Separate observed facts from likely causes in everything you write.

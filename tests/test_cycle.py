@@ -3,9 +3,9 @@ import sys
 import unittest
 from pathlib import Path
 
-from release_ops.ext.api import Cycle, Step
-from release_ops.ext.registry import Registry
-from release_ops.ledger import user_time as ut
+from ops.ext.api import Cycle, Step
+from ops.ext.registry import Registry
+from ops.ledger import user_time as ut
 from tests.helpers import TZ, TempRoot
 
 
@@ -58,14 +58,14 @@ class CycleTest(TempRoot):
         pkg = self.root / "plug"
         pkg.mkdir()
         (pkg / "tw_ext.py").write_text(
-            "from release_ops.ext.api import Cycle, Step\n"
+            "from ops.ext.api import Cycle, Step\n"
             "def register(r):\n"
             "    r.add_cycle(Cycle('talk-work', [Step('talk', 'attended'), Step('work', 'autonomous', trigger='scheduled')], handoff='action_items'))\n",
             encoding="utf-8")
         self.settings["extensions"] = ["tw_ext"]
         self.write_settings()
         env = {"PYTHONPATH": "%s:%s" % (Path(__file__).resolve().parents[1] / "src", pkg), "PATH": "/usr/bin:/bin"}
-        run = lambda *a: subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(self.root), *a], cwd=self.cwd, env=env, capture_output=True, text=True)
+        run = lambda *a: subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), *a], cwd=self.cwd, env=env, capture_output=True, text=True)
         self.assertEqual(run("cycle", "list").stdout.strip().splitlines(),
                          ["core\ttalk(attended) -> work(autonomous)\tbuilt-in", "talk-work\ttalk(attended) -> work(autonomous)"])
         shown = run("cycle", "show", "talk-work").stdout
@@ -109,7 +109,7 @@ class BuiltinCycleTest(TempRoot):
 
     def test_cycle_list_marks_the_builtin_cycle(self):
         import io, contextlib
-        from release_ops import cli
+        from ops import cli
         reg = Registry()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -120,7 +120,7 @@ class BuiltinCycleTest(TempRoot):
 class CheckupTest(TempRoot):
     def run_cli(self, *args):
         env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
-        return subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(self.root), *args], cwd=self.cwd, env=env, capture_output=True, text=True)
+        return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), *args], cwd=self.cwd, env=env, capture_output=True, text=True)
 
     def test_doctor_is_a_quiet_alias_with_the_same_output(self):
         a, b = self.run_cli("checkup"), self.run_cli("doctor")
@@ -136,5 +136,5 @@ class CheckupTest(TempRoot):
         self.settings["extensions"] = ["free_ext"]
         self.write_settings()
         env = {"PYTHONPATH": "%s:%s" % (Path(__file__).resolve().parents[1] / "src", pkg), "PATH": "/usr/bin:/bin"}
-        out = subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(self.root), "checkup"], cwd=self.cwd, env=env, capture_output=True, text=True).stdout
+        out = subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), "checkup"], cwd=self.cwd, env=env, capture_output=True, text=True).stdout
         self.assertIn("code loaded without approval: 1  (free_ext)", out)

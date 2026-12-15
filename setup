@@ -4,4 +4,4 @@ set -eu
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 python3 -m pip install -e "$repo_dir"
 workspace_root=$(dirname "$repo_dir")
-exec release-ops --root "$workspace_root" setup --state-dir "$repo_dir" "$@"
+exec ops --root "$workspace_root" setup --state-dir "$repo_dir" "$@"

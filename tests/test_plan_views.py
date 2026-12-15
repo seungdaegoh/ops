@@ -4,8 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from release_ops.core.context import Context
-from release_ops.plan.views import ViewStore
+from ops.core.context import Context
+from ops.plan.views import ViewStore
 from tests.helpers import TZ, TempRoot
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -14,7 +14,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 class PlanViewsTest(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00"):
         self.write_settings()
-        return subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(self.root), "--now", now + TZ, *args],
+        return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), "--now", now + TZ, *args],
                               cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
     def add(self, *extra, now="2026-11-30T09:00:00"):
@@ -55,8 +55,8 @@ class PlanViewsTest(TempRoot):
         self.assertEqual(len(json.loads(self.cli("plan", "view", "list").stdout)["views"]), 1)
 
     def test_the_store_restores_what_was_written(self):
-        ctx = Context.create(self.root, environ={"RELEASE_OPS_STATE_DIR": str(self.root / "state")})
+        ctx = Context.create(self.root, environ={"OPS_STATE_DIR": str(self.root / "state")})
         ViewStore(ctx).add({"item_id": "T-9", "source": "a", "skill": "b", "summary": "c", "differs_from_core": False}, ctx.now)
-        again = ViewStore(Context.create(self.root, environ={"RELEASE_OPS_STATE_DIR": str(self.root / "state")}))
+        again = ViewStore(Context.create(self.root, environ={"OPS_STATE_DIR": str(self.root / "state")}))
         self.assertEqual(again.list()[0]["item_id"], "T-9")
         self.assertEqual(again.list("T-9")[0]["view_id"], "V-0001")

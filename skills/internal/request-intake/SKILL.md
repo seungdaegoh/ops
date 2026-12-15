@@ -18,4 +18,4 @@ Ask short, specific questions only where the answer cannot be inferred. Write th
 The goal, the completion criteria or a constraint is unclear; the request spans more than one item and the order matters.
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Domain-specific intake fields belong to the attached extension.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Domain-specific intake fields belong to the attached extension.

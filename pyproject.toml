@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "release_ops"
+name = "ops"
 version = "0.1.0.dev0"
 description = "Small core for tracking AI work, usage ledgers and budget limits, extended through plug-ins"
 readme = "README.md"
@@ -15,10 +15,10 @@ dependencies = []          # standard library only
 test = ["pytest"]
 
 [project.scripts]
-release-ops = "release_ops.cli:main"
+ops = "ops.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-release_ops = ["skills/**/*.md"]
+ops = ["skills/**/*.md"]

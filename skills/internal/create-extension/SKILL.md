@@ -21,6 +21,6 @@ Only through `stack create` and `stack approve`: a new folder in the workspace (
 The folder name, and before running any code. Never answer the approval question yourself or approve code the user has not agreed to.
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
 
 Keep every attached skill internal; the only tool-facing Ops pointer remains `talk`.

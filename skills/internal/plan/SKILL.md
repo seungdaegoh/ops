@@ -1,6 +1,6 @@
 # Internal procedure: plan
 
-Create or revise plan items. Check the owner first with `release-ops --root <workspace> plan show`.
+Create or revise plan items. Check the owner first with `ops --root <workspace> plan show`.
 
 ## Input
 Proposed items from `request-intake` or an edit the user asks for; for a review, the changes from `review-plan`.
@@ -24,4 +24,4 @@ Core owns the plan: structured items through `plan upsert` (prior revisions are 
 A decision cannot be inferred from the request or from attached stack policy; the existing `todo.md` question above; two reviewers' views differ in scope, order or cost.
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.

@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from release_ops.cli import main
-from release_ops.core.paths import state_dir
+from ops.cli import main
+from ops.core.paths import state_dir
 
 
 def test_setup_creates_design_10_1_layout_and_is_idempotent(tmp_path, capsys):
@@ -13,7 +13,7 @@ def test_setup_creates_design_10_1_layout_and_is_idempotent(tmp_path, capsys):
     assert "ops.json:   created" in first.out
     assert (root / "ops.json").is_file()
     assert (root / "todo.md").is_file()
-    assert "release-ops: generated plan view" in (root / "todo.md").read_text()
+    assert "ops: generated plan view" in (root / "todo.md").read_text()
     assert json.loads((root / "ops" / "attached.json").read_text())["owner"] == "release-ops"
     assert (root / "ops" / "README.md").is_file()
 
@@ -53,7 +53,7 @@ def test_setup_refuses_to_claim_existing_ops_and_preserves_everything(tmp_path, 
 
     assert main(["--root", str(root), "setup", "--tools", "none"]) == 2
     result = capsys.readouterr()
-    assert "not marked as release-ops state" in result.err
+    assert "not marked as ops state" in result.err
     assert user_file.read_text() == "user data\n"
     assert not (root / "ops.json").exists()
     assert not (root / "todo.md").exists()
@@ -104,9 +104,9 @@ def test_setup_uses_cloned_ops_checkout_as_state_and_parent_as_workspace(tmp_pat
     root = tmp_path / "my_project"
     checkout = root / "ops"
     (checkout / ".git").mkdir(parents=True)
-    (checkout / "src" / "release_ops").mkdir(parents=True)
-    (checkout / "src" / "release_ops" / "cli.py").write_text("# core\n")
-    (checkout / "pyproject.toml").write_text('[project]\nname = "release_ops"\n')
+    (checkout / "src" / "ops").mkdir(parents=True)
+    (checkout / "src" / "ops" / "cli.py").write_text("# core\n")
+    (checkout / "pyproject.toml").write_text('[project]\nname = "ops"\n')
     (checkout / "README.md").write_text("# Core source README\n")
 
     assert main(["--root", str(root), "setup", "--state-dir", str(checkout)]) == 0
@@ -134,7 +134,7 @@ def test_setup_uses_cloned_ops_checkout_as_state_and_parent_as_workspace(tmp_pat
     assert (checkout / "user-time").is_dir()
     assert (checkout / "solving").is_dir()
     assert (checkout / "README.md").read_text() == "# Core source README\n"
-    assert (checkout / "pyproject.toml").read_text() == '[project]\nname = "release_ops"\n'
+    assert (checkout / "pyproject.toml").read_text() == '[project]\nname = "ops"\n'
     assert not (checkout / "ops").exists()
     assert (root / ".claude" / "skills" / "talk" / "SKILL.md").is_file()
     assert (root / ".agents" / "skills" / "talk" / "SKILL.md").is_file()
@@ -152,7 +152,7 @@ def test_the_stack_registry_is_local_and_a_clone_without_it_still_owns_its_state
 
 def test_talk_tells_the_agent_that_an_attached_library_is_read_only():
     core = Path(__file__).resolve().parents[1]
-    for rel in ("skills/talk/SKILL.md", "src/release_ops/skills/talk/SKILL.md"):
+    for rel in ("skills/talk/SKILL.md", "src/ops/skills/talk/SKILL.md"):
         assert "The library is read-only" in (core / rel).read_text(encoding="utf-8"), rel
 
 

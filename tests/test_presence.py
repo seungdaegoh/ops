@@ -6,9 +6,9 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 
-from release_ops.extensions import conversation_logs
-from release_ops.ledger import presence
-from release_ops.ledger import user_time as ut
+from ops.extensions import conversation_logs
+from ops.ledger import presence
+from ops.ledger import user_time as ut
 from tests.helpers import TZ, TempRoot, at
 
 DAY = "2026-11-30T"
@@ -187,10 +187,10 @@ class ConversationLogsTest(TempRoot):
         super().setUp()
         self.messages = self.root / "messages"
         self.threads = self.root / "threads"
-        os.environ["RELEASE_OPS_TRANSCRIPT_DIR"] = str(self.messages)
-        os.environ["RELEASE_OPS_EVENT_LOG_DIR"] = str(self.threads)
-        self.addCleanup(os.environ.pop, "RELEASE_OPS_TRANSCRIPT_DIR", None)
-        self.addCleanup(os.environ.pop, "RELEASE_OPS_EVENT_LOG_DIR", None)
+        os.environ["OPS_TRANSCRIPT_DIR"] = str(self.messages)
+        os.environ["OPS_EVENT_LOG_DIR"] = str(self.threads)
+        self.addCleanup(os.environ.pop, "OPS_TRANSCRIPT_DIR", None)
+        self.addCleanup(os.environ.pop, "OPS_EVENT_LOG_DIR", None)
 
     def write(self, folder, name, records):
         folder.mkdir(parents=True, exist_ok=True)

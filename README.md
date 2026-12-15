@@ -1,4 +1,4 @@
-# release_ops
+# ops
 
 A small, dependency-free core for tracking AI-assisted work: **work records**, a **weekly usage ledger**, and a
 **budget gate** that decides whether new work may start. Everything specific to a team or tool is a plug-in.
@@ -20,14 +20,14 @@ A small, dependency-free core for tracking AI-assisted work: **work records**, a
 ```sh
 mkdir my_project
 cd my_project/
-git clone https://github.com/seungdaegoh/release_ops.git ops
+git clone https://github.com/seungdaegoh/ops.git ops
 ls ops/                       # skills/ and the state folders are already present
 ./ops/setup                 # from my_project/; creates workspace files here
-release-ops --root . checkup
+ops --root . checkup
 # Or use the checkout-relative form:
 cd ops/
 ./setup                     # state stays here; workspace files go in ../
-release-ops --root .. checkup  # settings, state folder, and plug-ins for my_project/
+ops --root .. checkup  # settings, state folder, and plug-ins for my_project/
 ```
 
 The clone already includes the `skills/` tree and `plan/`, `autonomy/`, `work/`,
@@ -63,22 +63,22 @@ Layers, later wins, merged key by key (lists are replaced, `null` = unset):
 1. built-in defaults
 2. legacy `release_ops.json` and `config.json` inputs
 3. `ops.json` in the project root
-4. layers injected by a host program; `--config` / `$RELEASE_OPS_CONFIG` wins last
+4. layers injected by a host program; `--config` / `$OPS_CONFIG` wins last
 
-State lives in `$RELEASE_OPS_STATE_DIR`, the `state_dir` setting, or `<root>/ops/`.
+State lives in `$OPS_STATE_DIR`, the `state_dir` setting, or `<root>/ops/`.
 
 ## Steps, status and the agent's skills
 
 The agent skill `talk` calls Core through a few thin commands; you rarely type them yourself.
 
 ```sh
-release-ops --root . step begin talk            # time rule of the step's kind + a work record (reused if open)
-release-ops --root . step end talk              # finish and account the work, stop the time (autonomous: seal)
-release-ops --root . status                     # read-only view: budget, time, work, plan, stacks, extension sections
-release-ops --root . step check                 # time sessions and works still open; exit 1 if any
-release-ops --root . plan next                  # which items can run now, and why the others are held
-release-ops --root . plan view add --item T-1 --source <name> --skill <skill> --summary "..."   # a second reviewer's view, any plan owner
-release-ops --root . skill internal             # Core's internal procedures; `skill internal <name>` prints one
+ops --root . step begin talk            # time rule of the step's kind + a work record (reused if open)
+ops --root . step end talk              # finish and account the work, stop the time (autonomous: seal)
+ops --root . status                     # read-only view: budget, time, work, plan, stacks, extension sections
+ops --root . step check                 # time sessions and works still open; exit 1 if any
+ops --root . plan next                  # which items can run now, and why the others are held
+ops --root . plan view add --item T-1 --source <name> --skill <skill> --summary "..."   # a second reviewer's view, any plan owner
+ops --root . skill internal             # Core's internal procedures; `skill internal <name>` prints one
 ```
 
 `step begin` exits 3 at a reached time limit and 4 near it (ask the person, `time ack`, begin again) and starts no work in
@@ -113,7 +113,7 @@ A clock that is in a week before the ledger's week is refused (exit 2) and nothi
 
 ## Person time from conversation logs
 
-A new `ops.json` from `setup` lists `release_ops.extensions.conversation_logs` in `"extensions"`; an existing `ops.json` is not
+A new `ops.json` from `setup` lists `ops.extensions.conversation_logs` in `"extensions"`; an existing `ops.json` is not
 changed, and removing the name from the list restores the wall clock. With the extension an attended step costs the time the
 person was there instead of its wall-clock time, from the turn times in the logs Claude Code and Codex write for this project.
 A pause of `user_time.away_minutes` (default 10) or more counts 1 minute and drops the AI turn just before it. Time already
@@ -124,13 +124,13 @@ Without a log for the project the wall-clock rules stay.
 ## Attaching a library
 
 ```sh
-release-ops --root . stack inspect ./my_library          # read-only review summary
-release-ops --root . stack attach ./my_library \
+ops --root . stack inspect ./my_library          # read-only review summary
+ops --root . stack attach ./my_library \
     --approve-code <code_sha256> --approve-plan          # only what you reviewed and agree to
-release-ops --root . skill list
-release-ops --root . stack disable <name>                # turn off without removing; `stack enable <name>` turns it on
-release-ops --root . stack detach <name>                 # restores the plan entry it changed
-release-ops --root . stack create [<folder>]             # your own extension (default: ops-extension); its code runs only if you say yes
+ops --root . skill list
+ops --root . stack disable <name>                # turn off without removing; `stack enable <name>` turns it on
+ops --root . stack detach <name>                 # restores the plan entry it changed
+ops --root . stack create [<folder>]             # your own extension (default: ops-extension); its code runs only if you say yes
 ```
 
 A library may carry a `stack.json` that names its skill, knowledge, policy and code folders, an optional extension

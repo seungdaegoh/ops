@@ -10,7 +10,7 @@ from tests.helpers import TempRoot
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 MODULE = '''
-from release_ops.ext.api import Cycle, Step
+from ops.ext.api import Cycle, Step
 
 def register(registry):
     registry.add_cycle(Cycle("toggle-cycle", (Step("mull", "attended"),)))
@@ -38,9 +38,9 @@ class StackCase(TempRoot):
         path.write_text(text, encoding="utf-8")
 
     def cli(self, *args):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("RELEASE_OPS")}
-        env.update(PYTHONPATH=str(SRC), RELEASE_OPS_STATE_DIR=str(self.root / "state"), PYTHONDONTWRITEBYTECODE="1")
-        return subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(self.ws), *args],
+        env = {k: v for k, v in os.environ.items() if not k.startswith("OPS")}
+        env.update(PYTHONPATH=str(SRC), OPS_STATE_DIR=str(self.root / "state"), PYTHONDONTWRITEBYTECODE="1")
+        return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.ws), *args],
                               env=env, capture_output=True, text=True)
 
     def ok(self, *args):

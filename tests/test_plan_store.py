@@ -4,12 +4,12 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 
-from release_ops.core.context import Context
-from release_ops.plan.store import PlanStore
+from ops.core.context import Context
+from ops.plan.store import PlanStore
 
 
 def make_store(tmp_path):
-    ctx = Context.create(tmp_path, environ={"RELEASE_OPS_STATE_DIR": str(tmp_path / "state")})
+    ctx = Context.create(tmp_path, environ={"OPS_STATE_DIR": str(tmp_path / "state")})
     return PlanStore(ctx)
 
 

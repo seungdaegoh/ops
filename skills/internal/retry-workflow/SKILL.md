@@ -21,4 +21,4 @@ Nothing itself. The target procedure writes its own records, linked to the earli
 The target is not clear from the request and the records (never guess); safety of repeating is unknown; the extension's retry limit is reached.
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. The extension's retry policy (count, interval, what is safe to repeat) wins over this text.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. The extension's retry policy (count, interval, what is safe to repeat) wins over this text.

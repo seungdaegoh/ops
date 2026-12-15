@@ -1,6 +1,6 @@
 # Internal procedure: attach-stack
 
-Attach an extension or another library. Commands are `release-ops --root <workspace> stack ...`. Never edit the library or `ops.json` yourself.
+Attach an extension or another library. Commands are `ops --root <workspace> stack ...`. Never edit the library or `ops.json` yourself.
 
 ## Input
 The user's request to attach, list, sync, turn off or on, or detach a stack, with the folder or the stack name.
@@ -22,6 +22,6 @@ Only through the commands: `stack attach`, `stack sync`, `stack approve`, `stack
 Always before running code or handing over the plan file, and whenever a command reports a conflict. Never pass `--approve-code` or `--approve-plan` without the user's approval of exactly what was shown.
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
 
 Keep every attached skill internal; the only tool-facing Ops pointer remains `talk`.

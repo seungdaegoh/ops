@@ -1,4 +1,4 @@
-"""`release-ops step begin|end|check`, tested as commands (subprocesses), with no extension attached."""
+"""`ops step begin|end|check`, tested as commands (subprocesses), with no extension attached."""
 import json
 import os
 import subprocess
@@ -14,7 +14,7 @@ class StepCommandTest(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00"):
         self.write_settings()
         env = {"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}
-        return subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(self.root), "--now", now + TZ, *args],
+        return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), "--now", now + TZ, *args],
                               cwd=self.cwd, env=env, capture_output=True, text=True)
 
     def ok(self, *args, **kw):
@@ -113,7 +113,7 @@ class StepCommandTest(TempRoot):
         self.assertEqual(shown["work_id"], begun["work_id"])
         self.assertFalse(shown["accounted"])
         self.assertEqual(shown["time"], "stopped")                            # the person's time is closed anyway
-        self.assertIn("run `release-ops step end talk` again", " ".join(shown["messages"]))
+        self.assertIn("run `ops step end talk` again", " ".join(shown["messages"]))
         self.assertEqual(json.loads(self.cli("work", "status", begun["work_id"]).stdout)["status"], "completed")
         minutes = self.minutes()
         blocker.unlink()

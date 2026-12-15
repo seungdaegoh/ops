@@ -1,8 +1,8 @@
 """One judgment of a step's kind: settings, built-in cycle, attached cycle, undeclared and conflicting declarations."""
-from release_ops.ext.api import Cycle, Step
-from release_ops.ledger import user_time
-from release_ops.supervisor.service import begin_step, finish_step
-from release_ops.supervisor.workflow import step_kind
+from ops.ext.api import Cycle, Step
+from ops.ledger import user_time
+from ops.supervisor.service import begin_step, finish_step
+from ops.supervisor.workflow import step_kind
 
 from tests.helpers import TempRoot
 from tests.test_step_commands import StepCommandTest

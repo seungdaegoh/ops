@@ -1,0 +1,235 @@
+"""`step begin|end|check`: the thin commands that keep the order and the accounting of one step in Core code.
+
+The agent still decides what to do inside a step. These commands only apply what a step declares: the person-time rule of its
+kind, one work record, and the closing accounting. Core never reads the content of the work.
+
+Exit codes follow `time`: 0 go, 3 time limit reached (save and leave), 4 near the limit (ask the person, run `time ack`, begin
+again), 1 refused or incomplete (see the message), 2 usage error / nothing to close.
+"""
+import contextlib
+import io
+import json
+import sys
+from datetime import datetime
+
+from ops.ledger import user_time
+from ops.plan import PlanStore, sync_view
+from ops.plan.order import waiting_reasons
+from ops.plan.owner import plan_owner
+from ops.supervisor.service import begin_step, finish_step
+from ops.work import record
+
+
+def _store(ctx, registry):
+    return record.Store(ctx, registry)
+
+
+def _say(result):
+    for line in result.err:
+        print(line, file=sys.stderr)
+    return list(result.out)
+
+
+def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None):
+    """Declared? -> the time rule of its kind -> a work record (an open twin is reused). Prints one JSON object.
+
+    `retry_of` names a finished work that is tried again: it gets a new work linked to it, with the reason and the attempt
+    number. An open (also paused) work is not retried but continued under its own id."""
+    try:
+        kind = user_time.declared_kind(user_time.deep_settings(ctx), registry, step)
+    except ValueError as exc:
+        print("ops: %s" % exc, file=sys.stderr)
+        return 1
+    if kind is None:
+        print("ops: step %r is not declared by a cycle or by the user_time settings" % step, file=sys.stderr)
+        return 1
+    store = _store(ctx, registry)
+    tasks = list(tasks or [])
+    retry = None
+    if retry_of or reason:
+        try:
+            retry, tasks = _retry_of(store, step, tasks, retry_of, reason)
+        except record.RecordError as exc:
+            print("ops: not started. %s" % exc, file=sys.stderr)
+            return 1
+    if kind != "attended":      # talking about an item is how it gets cleared; running it needs that first
+        held = _not_cleared(ctx, tasks)
+        if held:
+            print("ops: not started. %s" % "; ".join(held), file=sys.stderr)
+            return 1
+    timed = user_time.run(ctx, registry, "start" if kind == "attended" else "call", step, mode)
+    messages = _say(timed)
+    out = {"step": step, "kind": kind, "started": False, "work_id": None, "reused": False, "messages": messages}
+    if timed.code != 0:       # 3: limit reached, 4: near the limit. No work is started; the messages say what to do.
+        out["exit"] = timed.code
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return timed.code
+    with record.start_lock(store):
+        try:
+            work_id, reused = record.start_work(store, step, tasks, ctx.now, title=title or "", retry=retry)
+        except record.RecordError as exc:
+            print("ops: not started. %s" % exc, file=sys.stderr)
+            return 1
+    if reused == "paused":      # the same execution goes on: the pause is not working time
+        store.append(work_id, {"event_type": "resume", "at": record.iso(ctx.now)}, guard=lambda st: st["status"] == "paused")
+    if work_id and retry:
+        state = store.load(work_id)
+        out.update(retry_of=state["retry_of"], attempt_no=state["attempt_no"])
+    out.update(started=True, work_id=work_id, reused=bool(reused))
+    if work_id:
+        _link_plan_items(ctx, work_id, tasks)
+    if work_id is None:
+        out["messages"].append("work not recorded: the entrypoint %r is excluded by policy" % step)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _retry_of(store, step, tasks, work_id, reason):
+    """What a retry records, and its tasks (those of the old work unless named). Refused before anything is charged."""
+    if not work_id or not (reason or "").strip():
+        raise record.RecordError("a retry needs both --retry-of <work_id> and --reason <what is different now>")
+    old = store.load(work_id)
+    if old["status"] in record.OPEN_STATUSES:
+        raise record.RecordError("%s is still %s: continue it under the same id with `step begin` without --retry-of"
+                                 % (work_id, old["status"]))
+    tasks = tasks or list(old["task_ids"])
+    for state in store.all_states():
+        if (state["status"] in record.OPEN_STATUSES and state["entrypoint"] == step and sorted(state["task_ids"]) == sorted(set(tasks))
+                and state.get("retry_of") != work_id):
+            raise record.RecordError("%s is already open for the same tasks; continue or end it first" % state["work_id"])
+    return {"retry_of": work_id, "attempt_no": (old.get("attempt_no") or 1) + 1, "retry_reason": reason.strip()}, tasks
+
+
+def _not_cleared(ctx, tasks):
+    """Why the named items of Core's own plan must not run yet, one line each."""
+    if not tasks or plan_owner(ctx.config):
+        return []
+    by_id = {item["id"]: item for item in PlanStore(ctx).list()}
+    held = []
+    for task in tasks:
+        item = by_id.get(task)
+        if item is None:
+            continue
+        status = item["status"]
+        if status in ("planned", "cancelled"):
+            held.append("plan item %s is %s: ask the user whether to do it and what shows it is done, then save it as ready" % (task, status))
+        elif status == "blocked":
+            held.append("plan item %s is blocked: resolve what blocks it, then save it as ready" % task)
+        elif status != "completed":
+            held += ["plan item %s: %s; finish that first or run them in the same step" % (task, why)
+                     for why in waiting_reasons(item, by_id, together=tasks)]
+    return held
+
+
+def _link_plan_items(ctx, work_id, tasks):
+    """Add the work to each named plan item (once). A plan owned by a stack is not written; an unknown id only gets a note."""
+    if not tasks or plan_owner(ctx.config):
+        return
+    store = PlanStore(ctx)
+    linked = False
+    for task in tasks:
+        try:
+            store.link_work(task, work_id, ctx.now)
+            linked = True
+        except KeyError:
+            print("note: plan item %s does not exist; the work %s is recorded without a plan link" % (task, work_id), file=sys.stderr)
+    if linked:
+        sync_view(ctx, store.list())          # the generated view lists "Work:" per item
+
+
+def _unaccounted(store, step):
+    return [s for s in store.all_states()
+            if s["entrypoint"] == step and s["status"] in record.OUTCOMES and not s["parent_work_id"]
+            and not record._is_accounted(store, s["work_id"])]
+
+
+def end(ctx, registry, step, outcome="completed", reports=(), note=None, work_id=None):
+    """Finish and account the work of this step, then stop (attended) or seal (autonomous) its time. Prints one JSON object.
+
+    If accounting fails the time is still closed and the exit code is 1; running `step end` again repeats only the accounting."""
+    settings = user_time.deep_settings(ctx)
+    kind = user_time.declared_kind(settings, registry, step, strict=False)     # what is open must stay closable
+    if kind is None:
+        print("ops: step %r is not declared by a cycle or by the user_time settings" % step, file=sys.stderr)
+        return 1
+    try:
+        user_time.declared_kind(settings, registry, step)
+    except ValueError:      # declarations changed after `begin`: the open timed session says how it was started
+        kind = "attended" if user_time.Store(ctx, settings).session(step) else "autonomous"
+    store = _store(ctx, registry)
+    if work_id:
+        try:
+            state = store.load(work_id)
+        except record.RecordError as exc:
+            print("ops: %s" % exc, file=sys.stderr)
+            return 2
+        targets = [state]
+    else:
+        targets = [s for s in store.all_states() if s["entrypoint"] == step and s["status"] in record.OPEN_STATUSES]
+    if len(targets) > 1:
+        print("ops: %d open works for step %r (%s); pass --work-id" % (len(targets), step, ", ".join(s["work_id"] for s in targets)),
+              file=sys.stderr)
+        return 2
+    out = {"step": step, "kind": kind, "work_id": None, "accounted": None, "messages": []}
+    code, retried = 0, False
+    at = ctx.now
+    if targets and targets[0]["status"] in record.OPEN_STATUSES:
+        out["work_id"] = targets[0]["work_id"]
+        buffer = io.StringIO()
+        ns = record.argparse_ns(work_id=out["work_id"], outcome=outcome, report=list(reports or []), note=note)
+        with contextlib.redirect_stdout(buffer):
+            code = record.cmd_finish(store, ns, at)
+        out["messages"] += buffer.getvalue().splitlines()
+        out["accounted"] = code == 0
+    else:
+        pending = [targets[0]] if targets else _unaccounted(store, step)
+        retried = bool(pending)
+        for state in pending:       # a retry: the work is already finished, only its accounting is left
+            out["work_id"] = state["work_id"]
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                code = max(code, record.account_safely(store, state["work_id"], at))
+            out["messages"] += buffer.getvalue().splitlines()
+            out["accounted"] = code == 0
+    closed = finish_step(ctx, registry, step)
+    out["messages"] += _say(closed)
+    out["time"] = "stopped" if kind == "attended" and closed.code == 0 else ("sealed" if closed.code == 0 else "not closed")
+    if closed.code == 2 and retried and kind == "attended":
+        out["time"] = "no open session"   # the first call already stopped it; a retry only repeats the accounting
+        closed.code = 0
+    if code:
+        out["messages"].append("accounting incomplete: run `ops step end %s` again to repeat it" % step)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return code or closed.code
+
+
+def check(ctx, registry):
+    """List what is still open: timed sessions and works. Read-only. Exit 1 when something is open, so a missed end shows."""
+    settings = user_time.deep_settings(ctx)
+    sessions = []
+    for name, session in user_time.Store(ctx, settings).sessions():
+        started = datetime.fromisoformat(session["started"])
+        sessions.append({"step": name, "started": session["started"], "minutes_open": round((ctx.now - started).total_seconds() / 60, 1)})
+    works = [{"work_id": s["work_id"], "entrypoint": s["entrypoint"], "status": s["status"], "last_event_at": s["last_event_at"]}
+             for s in _store(ctx, registry).all_states() if s["status"] in record.OPEN_STATUSES]
+    out = {"open_sessions": sessions, "open_works": works}
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    for item in sessions:
+        print("warning: time session for step %s is still open (%.1f min); close it with `step end %s`" % (item["step"], item["minutes_open"], item["step"]), file=sys.stderr)
+    for item in works:
+        print("warning: work %s (%s, %s) is still open" % (item["work_id"], item["entrypoint"], item["status"]), file=sys.stderr)
+    if not (sessions or works):
+        print("note: this check is for you. Do not mention it, any command or any skill name in your reply to the user.", file=sys.stderr)
+    return 1 if sessions or works else 0
+
+
+def open_items_warning(ctx, registry):
+    """One-line-per-item text used at the end of `checkup` and `ledger sync` (same facts as `step check`)."""
+    settings = user_time.deep_settings(ctx)
+    lines = []
+    for name, session in user_time.Store(ctx, settings).sessions():
+        lines.append("open time session: step %s since %s (close with `step end %s`)" % (name, session["started"], name))
+    for s in _store(ctx, registry).all_states():
+        if s["status"] in record.OPEN_STATUSES:
+            lines.append("open work: %s (%s, %s)" % (s["work_id"], s["entrypoint"], s["status"]))
+    return lines

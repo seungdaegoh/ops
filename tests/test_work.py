@@ -5,8 +5,8 @@ import json
 import unittest
 from argparse import Namespace
 
-from release_ops.ledger import ledger as led
-from release_ops.work import record as wr
+from ops.ledger import ledger as led
+from ops.work import record as wr
 from tests.helpers import TZ, TempRoot
 
 
@@ -159,7 +159,7 @@ class ExecTest(WorkTest):
         import sys
         self.settings["work"]["exec_env_aliases"] = ["OLD_WORK_ID"]
         probe = self.root / "probe.txt"
-        code, out, _ = self.exec_cmd([sys.executable, "-c", "import os,sys;open(%r,'w').write(os.environ['RELEASE_OPS_WORK_ID']+' '+os.environ['OLD_WORK_ID']);sys.exit(0)" % str(probe)])
+        code, out, _ = self.exec_cmd([sys.executable, "-c", "import os,sys;open(%r,'w').write(os.environ['OPS_WORK_ID']+' '+os.environ['OLD_WORK_ID']);sys.exit(0)" % str(probe)])
         self.assertEqual(code, 0)
         wid = probe.read_text().split()
         self.assertEqual(wid[0], wid[1])

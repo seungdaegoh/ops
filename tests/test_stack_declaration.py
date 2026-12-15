@@ -8,15 +8,15 @@ import sys
 from pathlib import Path
 
 
-from release_ops.core.context import Context
-from release_ops.ext.registry import Registry
-from release_ops.ext.stacks import StackStore, inspect_stack
-from release_ops.plan.view import sync_view
+from ops.core.context import Context
+from ops.ext.registry import Registry
+from ops.ext.stacks import StackStore, inspect_stack
+from ops.plan.view import sync_view
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 MODULE = '''
-from release_ops.ext.api import Cycle, Step
+from ops.ext.api import Cycle, Step
 
 def _boom(event, ctx, payload):
     raise RuntimeError("hook broke")
@@ -28,9 +28,9 @@ def register(registry):
 
 
 def cli(ws, *args, stdin=None):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("RELEASE_OPS")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OPS")}
     env.update(PYTHONPATH=str(SRC), PYTHONDONTWRITEBYTECODE="1")
-    return subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(ws), *args],
+    return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(ws), *args],
                           capture_output=True, text=True, env=env, input=stdin, cwd=str(ws))
 
 
@@ -57,7 +57,7 @@ def make_library(ws, name="lib", module="demo_stack_module", plan_source="todo.m
     (lib / "code" / module / "__init__.py").write_text(MODULE, encoding="utf-8")
     (lib / "generated" / "output.py").write_text("x = 1\n", encoding="utf-8")
     declaration = {"name": name, "api_version": 1, "sources": [{"path": ".", "skills": ["skills"]}],
-                   "module": {"name": module, "path": "code"}, "code": ["code"], "requires": ["release_ops>=0.1.0.dev0"]}
+                   "module": {"name": module, "path": "code"}, "code": ["code"], "requires": ["ops>=0.1.0.dev0"]}
     if plan_source:
         declaration["plan_source"] = plan_source
     declaration.update(changes)
@@ -101,8 +101,8 @@ class StackDeclarationTest(unittest.TestCase):
         {"sources": [{"path": ".", "skills": ["../elsewhere"]}]},
         {"sources": [{"path": ".", "skills": ["nope"]}]},
         {"config_blocks": {"limits": {}}},
-        {"requires": ["release_ops>=9.0"]},
-        {"requires": ["release_ops>=0.1.0"]},
+        {"requires": ["ops>=9.0"]},
+        {"requires": ["ops>=0.1.0"]},
         {"plan_source": "../todo.md"},
         {"code": ["skills"]},
         {"api_version": 2},

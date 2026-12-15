@@ -1,8 +1,8 @@
 import json
 import unittest
 
-from release_ops.ledger import gate, ledger as led
-from release_ops.ledger.events import make_event
+from ops.ledger import gate, ledger as led
+from ops.ledger.events import make_event
 from tests.helpers import TZ, TempRoot, at
 
 

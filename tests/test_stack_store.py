@@ -1,12 +1,12 @@
-from release_ops.core.context import Context
-from release_ops.ext.registry import Registry
-from release_ops.ext.stacks import StackStore, inspect_stack
+from ops.core.context import Context
+from ops.ext.registry import Registry
+from ops.ext.stacks import StackStore, inspect_stack
 
 
 def make_ctx(tmp_path):
     root = tmp_path / "project"
     root.mkdir()
-    return Context.create(root, environ={"RELEASE_OPS_STATE_DIR": str(tmp_path / "state")})
+    return Context.create(root, environ={"OPS_STATE_DIR": str(tmp_path / "state")})
 
 
 def make_stack(root):

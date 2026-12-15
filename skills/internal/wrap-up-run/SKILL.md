@@ -34,4 +34,4 @@ Recording a leftover needs no approval; running it does. When there are leftover
 An acceptance line cannot be judged from the records, or there are leftovers (ask whether to do them, as above).
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Keep the owning extension's report format and closure rules.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Keep the owning extension's report format and closure rules.

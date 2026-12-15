@@ -12,7 +12,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 class CliCase(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00" + TZ):
         self.write_settings()
-        return subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(self.root), "--now", now, *args],
+        return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(self.root), "--now", now, *args],
                               cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
 

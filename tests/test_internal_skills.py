@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 
-from release_ops.supervisor.skills import core_skill_root, internal_skill_names, read_internal_skill
-from release_ops.supervisor.workflow import _RETRY_TARGETS, _ROUTES
+from ops.supervisor.skills import core_skill_root, internal_skill_names, read_internal_skill
+from ops.supervisor.workflow import _RETRY_TARGETS, _ROUTES
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 HEADER = ("## Input", "## Records to read", "## Records to write", "## Commands", "## Ask the user when", "## Extension rules first")
@@ -17,8 +17,8 @@ HEADER = ("## Input", "## Records to read", "## Records to write", "## Commands"
 
 def cli(tmp_path, *args):
     (tmp_path / "ws").mkdir(exist_ok=True)
-    return subprocess.run([sys.executable, "-m", "release_ops.cli", "--root", str(tmp_path / "ws"), *args],
-                          env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin", "RELEASE_OPS_STATE_DIR": str(tmp_path / "state")},
+    return subprocess.run([sys.executable, "-m", "ops.cli", "--root", str(tmp_path / "ws"), *args],
+                          env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin", "OPS_STATE_DIR": str(tmp_path / "state")},
                           capture_output=True, text=True)
 
 

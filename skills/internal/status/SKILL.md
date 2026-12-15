@@ -22,4 +22,4 @@ None. A status request changes no state, and `status` writes no file.
 Never for a read. Offer a next step only if something is open (`open_items`), a limit is near, an `edited_views` file is waiting, or a retryable target exists (a `failed`, `blocked` or stopped work).
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Attached extensions' own status sections are shown as they are.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Attached extensions' own status sections are shown as they are.

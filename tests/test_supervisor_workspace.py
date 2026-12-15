@@ -1,10 +1,10 @@
-from release_ops.core.context import Context
-from release_ops.supervisor.workspace import initialize_workspace
+from ops.core.context import Context
+from ops.supervisor.workspace import initialize_workspace
 
 
 def make_ctx(root, state):
     root.mkdir(parents=True, exist_ok=True)
-    return Context.create(root, environ={"RELEASE_OPS_STATE_DIR": str(state)})
+    return Context.create(root, environ={"OPS_STATE_DIR": str(state)})
 
 
 def test_initialization_installs_only_talk_and_copies_internal_skills(tmp_path):
@@ -42,7 +42,7 @@ def test_a_pointer_that_core_installed_as_supervise_is_replaced_by_talk(tmp_path
     root = tmp_path / "project"
     old = root / ".claude" / "skills" / "supervise" / "SKILL.md"
     old.parent.mkdir(parents=True)
-    old.write_text("---\nname: supervise\n---\n<!-- pointer made by release-ops; master: x sha256: y -->\n", encoding="utf-8")
+    old.write_text("---\nname: supervise\n---\n<!-- pointer made by ops; master: x sha256: y -->\n", encoding="utf-8")
     ctx = make_ctx(root, tmp_path / "state")
 
     result = initialize_workspace(ctx)
@@ -79,7 +79,7 @@ def test_the_name_supervise_is_never_installed_as_a_pointer(tmp_path):
 
 def test_plan_show_tells_when_the_edited_copy_of_the_view_is_waiting(tmp_path, capsys):
     import json
-    from release_ops import cli
+    from ops import cli
     root = tmp_path / "project"
     root.mkdir()
     (root / "ops.json").write_text(json.dumps({"state_dir": str(tmp_path / "state")}), encoding="utf-8")

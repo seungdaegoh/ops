@@ -4,9 +4,9 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from release_ops.core.config import load_config
-from release_ops.core.context import Context
-from release_ops.ext.registry import Registry
+from ops.core.config import load_config
+from ops.core.context import Context
+from ops.ext.registry import Registry
 
 TZ = "+09:00"
 # A weekly reset on Sunday 06:00 in a fixed-offset zone: the same shape as a non-default deployment.

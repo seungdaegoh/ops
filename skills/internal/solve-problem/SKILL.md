@@ -20,4 +20,4 @@ The new attempt linked to the problem: a plan item (or a new revision) with `acc
 The attempt costs more than the remaining budget allows, changes a constraint, or two attempts are equally plausible and differ in effect.
 
 ## Extension rules first
-An attached stack may define this procedure for its own stage. Run `release-ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Apply the extension's retry limits; never repeat an attempt that failed in the same way without new evidence.
+An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Apply the extension's retry limits; never repeat an attempt that failed in the same way without new evidence.
