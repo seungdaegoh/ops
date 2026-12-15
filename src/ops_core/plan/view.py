@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from ops_core.core.lock import lock_exclusive, replace_atomic, unlock
+from ops_core.plan import project
 from ops_core.plan.owner import plan_owner
 
 _MARKER = "<!-- ops: generated plan view; edit through talk -->"
@@ -13,12 +14,39 @@ _LEGACY_MARKERS = ("<!-- ops: generated plan view; edit through supervise -->",)
 DEFAULT_VIEW = "todo.md"
 
 
-def render_todo(items):
+# one character for each status, shown before the heading of an item
+STATUS_MARKS = {"planned": "○", "ready": "◎", "in_progress": "▶", "blocked": "✖", "completed": "✔", "cancelled": "⊘"}
+
+
+def _label(item, numbers, default_code):
+    """`T01 [RU]`: the project-wide number of the item and its project code (the item's own, else the workspace's)."""
+    code = item.get("project") or default_code
+    number = "T%02d" % numbers[item["id"]]
+    return "%s [%s]" % (number, code) if code else number
+
+
+def render_todo(items, default_code=None, numbers=None):
+    """The read-only Markdown view. Each heading starts with a status mark, the item number and the project code, and ends with
+    the item's own id; a table of contents (number, status, title) comes first. `numbers` is {id: number}; without it the
+    items are numbered by their order (a stored `number` is the caller's to pass in)."""
+    if numbers is None:
+        numbers = {}
+        for item in items:
+            numbers[item["id"]] = item["number"] if isinstance(item.get("number"), int) else len(numbers) + 1
     lines = [_MARKER, "", "# Work plan", ""]
     if not items:
         lines.append("No plan items yet.")
+    else:
+        lines.extend(("| No. | Status | Title |", "|---|---|---|"))
+        for item in items:
+            lines.append("| %s | %s %s | %s |" % (_label(item, numbers, default_code), STATUS_MARKS.get(item["status"], "?"),
+                                                  item["status"], item["title"].replace("|", "\\|")))
+        lines.append("")
     for item in items:
-        lines.extend(("## %s — %s" % (item["id"], item["title"]), "", "- Status: %s" % item["status"]))
+        lines.extend(("## %s %s %s (%s)" % (STATUS_MARKS.get(item["status"], "?"), _label(item, numbers, default_code), item["title"], item["id"]),
+                      "", "- Status: %s" % item["status"]))
+        if item.get("target"):
+            lines.append("- Target: %s" % item["target"])
         if item.get("depends_on"):
             lines.append("- Depends on: %s" % ", ".join(item["depends_on"]))
         if item.get("work_ids"):
@@ -51,7 +79,7 @@ def sync_view(ctx, items, path=None):
     path = path.resolve()
     meta = ctx.state_dir / "plan" / "view.json"
     lock_path = meta.with_suffix(".lock")
-    content = render_todo(items)
+    content = render_todo(items, project.settings(ctx)["code"], project.display_numbers(ctx, items))
     digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
     meta.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+") as lock:

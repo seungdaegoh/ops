@@ -9,7 +9,7 @@ from datetime import datetime
 
 from ops_core.ext.stacks import StackStore
 from ops_core.ledger import ai_time, ledger as led, user_time
-from ops_core.plan import PlanStore
+from ops_core.plan import PlanStore, project
 from ops_core.plan.views import ViewStore
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor.steps import open_items_warning
@@ -77,6 +77,13 @@ def _plan(ctx):
     return out
 
 
+def _project(ctx):
+    """The project code and name and the folder where the output of work is put (it need not exist yet)."""
+    found = project.settings(ctx)
+    path = project.target_for(ctx)
+    return {"code": found["code"], "name": found["name"], "target": str(path), "target_exists": path.is_dir()}
+
+
 def build(ctx, registry):
     warnings = []
     ledger = led.transition(led.read_ledger(led.ledger_path(ctx)), ctx.config.data, ctx.now)    # rolled in memory only
@@ -97,6 +104,7 @@ def build(ctx, registry):
         "work": _work(ctx, registry),
         "open_items": open_items_warning(ctx, registry),
         "plan": _plan(ctx),
+        "project": _project(ctx),
         "stacks": [{"name": s["name"], "status": s["status"], "enabled": s["enabled"], "skills": len(s["skills"])} for s in StackStore(ctx).list()],
         "collection": _collection(ctx, registry),
         "sections": sections,

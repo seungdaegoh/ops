@@ -94,6 +94,17 @@ Layers, later wins, merged key by key (lists are replaced, `null` = unset):
 
 State lives in `$OPS_STATE_DIR`, the `state_dir` setting, or `<root>/ops/`.
 
+The `project` block names the project that the workspace belongs to. Every key may be left out; `setup` writes the folder name
+of the workspace as the first `name`.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `project.code` | Short code shown in each plan heading (`T01 [RU] title`) | none (no code is shown) |
+| `project.name` | Project name; it names the output folder when there is no `target` | name of the workspace folder |
+| `project.target` | Folder for the output of the work (relative to the workspace root, or absolute) | `<root>/<project name>/`, next to the state folder |
+
+A plan item may carry its own `project` (a code) and `target`; they win over these settings.
+
 ## Steps, status and the agent's skills
 
 The agent skill `talk` calls Core through a few thin commands; you rarely type them yourself.
@@ -120,6 +131,13 @@ An open or paused work is continued under its own id. To try a finished work aga
 `step begin <step> --retry-of <work_id> --reason "..."` starts a new work linked to it, with its attempt number.
 
 A step declared both `attended` and `autonomous` (settings `user_time` against a cycle) is not started until one is removed.
+
+The generated plan view (the file named by `plan.view`) gives every item a heading `## <status mark> T01 [CODE] title (id)` and a table of
+contents above them. The number `T01`, `T02`, ... is given once, when the item is created, and counts per project; the item's own
+id stays at the end of the heading. `step begin` for an autonomous step (or for named plan items) creates the output folder of
+the work, prints it as `target` (with `target_created`), notes it on a new work, and `status` shows it under `project`. Core only
+creates and names the folder; it never reads, checks or limits what the work writes there, and the `talk` skill tells the agent to
+put the results of the work in it.
 
 A new plan item must carry the id your source list writes for it: when a list line starts with an identifier and the item's
 title starts that line, `plan upsert` refuses a changed copy of the identifier.
