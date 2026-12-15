@@ -9,7 +9,7 @@ The result of `execute-task` (or of `improve-result`), the plan item and its `ac
 `plan show` (the item's `acceptance`); the work record and its checkpoints; the files or outputs the result names; an attached extension's own criteria and evidence when it owns the stage.
 
 ## Records to write
-A verdict for each criterion, kept in the work's checkpoint (`work checkpoint <work_id> --note "<criterion>: met|not met|not checked — <evidence>"`). The plan item's status is not changed here; `finalize-work` does that from these verdicts.
+A verdict for each criterion, kept in the work's checkpoint (`work checkpoint <work_id> --note "<the criterion, its verdict and the evidence>"`; the verdict is met, not met or not checked). The plan item's status is not changed here; `finalize-work` does that from these verdicts.
 
 ## Commands
 1. List the criteria exactly as written. A title is not a criterion; if none exists, say so instead of inventing one.

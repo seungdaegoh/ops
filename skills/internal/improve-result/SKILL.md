@@ -9,7 +9,7 @@ A verdict with a named shortfall and its evidence, the plan item, and the limits
 The `verify-result` verdicts; the work record and its checkpoints; `plan show` (the item and its `acceptance`); earlier improvement attempts of the same item.
 
 ## Records to write
-A checkpoint on the same work (`work checkpoint <work_id> --note "<what changed> → recheck: <criteria>"`). A new work only when the user chose a retry. The plan item is changed only through `plan upsert` and only by `finalize-work`.
+A checkpoint on the same work (`work checkpoint <work_id> --note "<what changed and which criteria to check again>"`). A new work only when the user chose a retry. The plan item is changed only through `plan upsert` and only by `finalize-work`.
 
 ## Commands
 1. Change only what the shortfall names. Do not widen the scope or touch parts that met their criteria.
