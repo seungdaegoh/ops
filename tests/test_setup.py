@@ -106,7 +106,7 @@ def test_setup_uses_cloned_ops_checkout_as_state_and_parent_as_workspace(tmp_pat
     (checkout / ".git").mkdir(parents=True)
     (checkout / "src" / "ops_core").mkdir(parents=True)
     (checkout / "src" / "ops_core" / "cli.py").write_text("# core\n")
-    (checkout / "pyproject.toml").write_text('[project]\nname = "ops"\n')
+    (checkout / "run.py").write_text("from ops_core.cli import main\n")
     (checkout / "README.md").write_text("# Core source README\n")
 
     assert main(["--root", str(root), "setup", "--state-dir", str(checkout)]) == 0
@@ -134,7 +134,7 @@ def test_setup_uses_cloned_ops_checkout_as_state_and_parent_as_workspace(tmp_pat
     assert (checkout / "user-time").is_dir()
     assert (checkout / "solving").is_dir()
     assert (checkout / "README.md").read_text() == "# Core source README\n"
-    assert (checkout / "pyproject.toml").read_text() == '[project]\nname = "ops"\n'
+    assert (checkout / "run.py").read_text() == "from ops_core.cli import main\n"
     assert not (checkout / "ops").exists()
     assert (root / ".claude" / "skills" / "talk" / "SKILL.md").is_file()
     assert (root / ".agents" / "skills" / "talk" / "SKILL.md").is_file()

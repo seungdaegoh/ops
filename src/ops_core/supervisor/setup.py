@@ -1,7 +1,6 @@
 """Create the ops workspace files described by DESIGN.md §10.1."""
 import json
 import os
-import re
 import tempfile
 from pathlib import Path
 
@@ -162,10 +161,10 @@ def _is_core_checkout(path):
     if not (path / ".git").exists() or not (path / "src" / "ops_core" / "cli.py").is_file():
         return False
     try:
-        manifest = (path / "pyproject.toml").read_text(encoding="utf-8")
+        entry = (path / "run.py").read_text(encoding="utf-8")
     except OSError:
         return False
-    return bool(re.search(r'(?m)^name\s*=\s*["\']ops["\']\s*$', manifest))
+    return "ops_core" in entry
 
 
 _STATE_README = """# Ops state
