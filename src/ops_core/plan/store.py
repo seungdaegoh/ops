@@ -58,16 +58,17 @@ class PlanStore:
         return list(self.read()["items"])
 
     def upsert(self, item, at):
-        """Create or revise an item while preserving every prior revision."""
-        if any(not item.get(key) for key in ("id", "title", "status")):
-            raise ValueError("plan item requires id, title, and status")
+        """Create or revise an item while preserving every prior revision. An item given without an `id` is a new item: Core
+        gives it `<project code>-T-<number>` (`T-<number>` without a code), so ids made from a person's request look alike."""
+        if any(not item.get(key) for key in ("title", "status")) or ("id" in item and not item["id"]):
+            raise ValueError("plan item requires title and status (and an id, unless Core is to give a new item one)")
         if item["status"] not in ("planned", "ready", "in_progress", "blocked", "completed", "cancelled"):
             raise ValueError("unsupported plan status: %r" % item["status"])
         questions = item.get("open_questions")
         if questions is not None and not (isinstance(questions, list) and all(isinstance(q, str) and q for q in questions)):
             raise ValueError("open_questions must be a list of non-empty text")
         depends = item.get("depends_on")
-        if depends is not None and not (isinstance(depends, list) and all(isinstance(d, str) and d and d != item["id"] for d in depends)):
+        if depends is not None and not (isinstance(depends, list) and all(isinstance(d, str) and d and d != item.get("id") for d in depends)):
             raise ValueError("depends_on must be a list of ids of other plan items; got %r" % (depends,))
         if item["status"] in ("ready", "in_progress", "completed") and not item.get("acceptance"):
             raise ValueError("a %s plan item requires acceptance criteria" % item["status"])
@@ -79,10 +80,20 @@ class PlanStore:
             try:
                 data = self.read()
                 items = data["items"]
+                updated = dict(item)
+                if "id" not in updated:                  # a new item without an id: Core numbers it
+                    updated["project"] = project.item_code(self.ctx, updated) or updated.get("project")
+                    if not updated["project"]:
+                        del updated["project"]
+                    updated["number"] = project.next_number(self.ctx, updated, items)
+                    taken = {row["id"] for row in items}
+                    while project.make_id(updated.get("project"), updated["number"]) in taken:
+                        updated["number"] += 1
+                    updated["id"] = project.make_id(updated.get("project"), updated["number"])
+                    item = dict(updated)
                 prior = next((row for row in items if row["id"] == item["id"]), None)
                 if not prior:
                     self._check_written_id(item, items)
-                updated = dict(item)
                 if prior:
                     for key in ("number", "project"):      # given once, when the item is created; a revision keeps them
                         if key in prior and key not in updated:

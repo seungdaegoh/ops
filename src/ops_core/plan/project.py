@@ -71,6 +71,11 @@ def display_numbers(ctx, items):
     return out
 
 
+def make_id(code, number):
+    """`RU-T-01` for code RU and number 1; `T-01` without a code. Two digits at least, more when the number needs them."""
+    return "%s-T-%02d" % (code, number) if code else "T-%02d" % number
+
+
 def next_number(ctx, item, items):
     """The number a new item gets: one more than the largest number in its project."""
     code = item_code(ctx, item)

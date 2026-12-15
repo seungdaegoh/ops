@@ -58,6 +58,41 @@ class NumberingTest(TempRoot):
         self.assertNotIn("project", first)
 
 
+class GivenIdTest(TempRoot):
+    def test_an_item_without_an_id_gets_code_t_number(self):
+        self.settings["project"] = {"code": "RU"}
+        store = PlanStore(self.ctx())
+        made = [store.upsert({"title": "t%d" % n, "status": "planned", "open_questions": ["?"]}, self.ctx().now) for n in range(3)]
+        explicit = store.upsert(item("RU-P3-T-188"), self.ctx().now)
+        other = store.upsert({"title": "o", "status": "planned", "open_questions": ["?"], "project": "NO"}, self.ctx().now)
+        self.assertEqual([row["id"] for row in made], ["RU-T-01", "RU-T-02", "RU-T-03"])
+        self.assertEqual([row["number"] for row in made], [1, 2, 3])
+        self.assertEqual((explicit["id"], explicit["number"]), ("RU-P3-T-188", 4))      # an id the source writes is kept
+        self.assertEqual(other["id"], "NO-T-01")
+        again = store.upsert(dict(made[0], title="renamed"), self.ctx().now)
+        self.assertEqual((again["id"], again["number"]), ("RU-T-01", 1))
+        self.assertEqual(len(store.list()), 5)
+
+    def test_without_a_project_code_the_id_is_t_number_and_a_taken_id_is_skipped(self):
+        store = PlanStore(self.ctx())
+        store.upsert(item("T-01"), self.ctx().now)
+        made = store.upsert({"title": "x", "status": "planned", "open_questions": ["?"]}, self.ctx().now)
+        self.assertEqual(made["id"], "T-02")
+        self.assertNotIn("project", made)
+
+    def test_the_numbers_have_two_digits_at_least_and_grow_past_ninety_nine(self):
+        self.assertEqual(project.make_id("RU", 7), "RU-T-07")
+        self.assertEqual(project.make_id("RU", 123), "RU-T-123")
+        self.assertEqual(project.make_id(None, 5), "T-05")
+
+    def test_a_missing_title_or_an_empty_id_is_still_refused(self):
+        store = PlanStore(self.ctx())
+        with self.assertRaises(ValueError):
+            store.upsert({"status": "planned", "open_questions": ["?"]}, self.ctx().now)
+        with self.assertRaises(ValueError):
+            store.upsert({"id": "", "title": "x", "status": "planned", "open_questions": ["?"]}, self.ctx().now)
+
+
 class TargetTest(TempRoot):
     def test_the_target_is_the_item_then_the_setting_then_a_folder_named_after_the_project(self):
         ctx = self.ctx()
