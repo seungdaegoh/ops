@@ -47,12 +47,16 @@ def gate_ai_call(ctx, registry, module, calls=1):
     return prepare_gate(ctx, registry, module, calls)[0]
 
 
-def save_plan_item(ctx, item):
-    """Persist a plan revision and refresh its generated read-only view."""
+def save_plan_item(ctx, item, registry=None):
+    """Persist a plan revision and refresh its generated read-only view. Plan checks of attached extensions run first and may
+    refuse the save."""
     owner = plan_owner(ctx.config)
     if owner:
         raise PlanConflict("the plan file belongs to %r; update it by that stack's rules" % owner)
     store = PlanStore(ctx)
+    if registry is not None and registry.plan_checks:
+        prior = next((row for row in store.list() if row["id"] == item.get("id")), None)
+        registry.check_plan_item(ctx, item, prior)
     saved = store.upsert(item, ctx.now)
     view = sync_view(ctx, store.list())
     return saved, view

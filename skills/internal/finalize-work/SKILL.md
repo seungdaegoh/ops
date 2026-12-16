@@ -15,7 +15,7 @@ The plan item's final status (`plan upsert`); the work outcome (`step end --outc
 Read this procedure again after the work, even if you read it at the start, and take the steps one at a time: do not put them into one command.
 1. Take the verdict of `verify-result` for every `acceptance` line; if none was made, compare each line with what exists.
 2. Find the leftovers. A leftover is anything the item names (its title, its source text) or the work turned up that was not done or is not covered by the acceptance. Meeting the acceptance does not make the rest done. First save each leftover as its own plan item: id `<item id>-F<n>`, status `planned`, with `open_questions`.
-3. Then `plan upsert` the item, `completed` only when every acceptance line is met, with `leftovers`: the ids from step 2, or `[]` when there is none. The program refuses a completed item that was run without it.
+3. Then `plan upsert` the item, `completed` only when every acceptance line is met, with `leftovers`: the ids from step 2, or `[]` when there is none. The program refuses a completed item without it, also when no work record is linked to the item.
 4. `step end <step> --outcome … --report <path>` if the work is still open (exit 1 means accounting is incomplete: repeat it), then `step check` must show nothing open for this work.
 5. Finally write the report, in the user's language, with these four parts in this order, then show it. The report is for the user: it never names a command, a skill or a check you ran (say in plain words that nothing is left open).
    - Criteria: each `acceptance` line and whether it is met.

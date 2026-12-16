@@ -20,6 +20,7 @@ class Registry:
         self.watched_files = []
         self.status_sections = []
         self.hooks = {}            # event -> [callable]
+        self.plan_checks = []      # callables (ctx, item, prior) -> None; raising refuses the plan save (see check_plan_item)
         self.commands = []
         self.cycles = []           # Cycle objects: the use cases
         self.stacks = []           # attached stack metadata; source trees are never copied into Core
@@ -108,6 +109,24 @@ class Registry:
 
     def on(self, event, callback):
         self.hooks.setdefault(event, []).append(callback)
+
+    def add_plan_check(self, check):
+        """Declare a rule a plan item must meet before Core saves it. Core's own rules (acceptance, evidence for a completion)
+        stay in force; a check can only add a refusal, never lift one."""
+        self.plan_checks.append(check)
+
+    def check_plan_item(self, ctx, item, prior):
+        """Run every plan check on the item as given (`prior` is its saved revision or None). Unlike a lifecycle hook, a check
+        decides: it refuses the save by raising ValueError (its message is shown to the caller). Any other exception also
+        refuses, naming the check, because a gate that fails open is no gate; detach the stack to remove a broken check."""
+        for check in self.plan_checks:
+            name = getattr(check, "__name__", repr(check))
+            try:
+                check(ctx, dict(item), dict(prior) if prior else None)
+            except ValueError as exc:
+                raise ValueError("plan check %s refused the item: %s" % (name, exc)) from None
+            except Exception as exc:  # noqa: BLE001
+                raise ValueError("plan check %s failed (%s: %s); the item was not saved" % (name, type(exc).__name__, exc)) from None
 
     def emit(self, event, ctx, payload=None):
         """Call every hook of `event`. A failing hook is reported as a warning and never stops the caller.

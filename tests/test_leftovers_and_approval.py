@@ -78,5 +78,9 @@ class LeftOverWorkIsDeclaredTest(CliCase):
         self.saved(id="T-1", status="in_progress", acceptance=["a"])
         self.assertNotEqual(self.upsert(id="T-1", status="completed", acceptance=["a"]).returncode, 0)
 
-    def test_a_finished_item_taken_over_from_a_list_needs_no_declaration(self):
-        self.saved(id="OLD-1", status="completed", acceptance=["was done"])
+    def test_a_finished_item_taken_over_from_a_list_needs_the_same_declaration_and_evidence(self):
+        refused = self.upsert(id="OLD-1", status="completed", acceptance=["was done"])
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("requires leftovers", refused.stderr)
+        self.saved(id="OLD-1", status="completed", acceptance=["was done"], leftovers=[],
+                   verification=[{"criterion": "was done", "verdict": "met", "evidence": "the list says so"}])

@@ -132,6 +132,7 @@ What should be done differently, and when does it happen? One question at a time
 | a stage with the user or for the AI alone | `registry.add_cycle(Cycle("<id>", [Step("<name>", "attended"), Step("<name>", "autonomous")]))` in `%(name)s/src/%(module)s/__init__.py` (`from ops_core.ext.api import Cycle, Step`) |
 | something to happen after an event | `registry.on("work.finished", callback)`; the callback takes `(event, ctx, payload)` |
 | a line in the status view | `registry.add_status_section(section)`; `section` has `name` and `render(ctx)` returning lines |
+| a rule a plan item must meet before it is saved | `registry.add_plan_check(check)`; `check(ctx, item, prior)` raises `ValueError` to refuse (Core's own rules stay in force) |
 
 To change a skill that already exists, follow the internal skill `improve-extension-skill`: show the change, get the user's
 agreement, then sync.

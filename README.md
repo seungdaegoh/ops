@@ -14,6 +14,9 @@ A small, dependency-free core for tracking AI-assisted work: **work records**, a
   settings that were in force, so you can later explain why work was allowed or blocked.
 - **Plug-ins** — usage collectors, status sections, hooks and commands attach through a registry. The core never imports
   a plug-in. A collector that fails is reported and never blocks work; a failure is not treated as zero usage.
+  A **plan check** (`registry.add_plan_check`) is the one plug-in point that decides: it runs before `plan upsert` saves an
+  item and refuses the save by raising `ValueError`. It can add a rule, never lift one of Core's. A check that crashes also
+  refuses, because a gate that fails open is no gate; detach the stack to remove a broken one.
 
 ## How work is coordinated
 
@@ -122,9 +125,10 @@ ops --root . skill internal             # Core's internal procedures; `skill int
 `step begin` exits 3 at a reached time limit and 4 near it (ask the person, `time ack`, begin again) and starts no work in
 both cases. An autonomous step is also refused (exit 1) for a plan item that is `planned` or `cancelled` (the user clears it
 first by choosing it and saying what shows it is done), `blocked`, or waiting for an item in its `depends_on`; a dependency
-cycle or a missing id is named. Completing an item that was run requires two things in `plan upsert`: `verification`, one row
-per acceptance line (`{"criterion": ..., "verdict": "met", "evidence": ...}`), and `leftovers`, the ids of the plan items
-holding what was not done, or `[]`. `step end` closes the time even if the accounting fails (exit 1); running it again
+cycle or a missing id is named. Completing an item requires two things in `plan upsert`, whether or not a work record is
+linked to it: `verification`, one row per acceptance line (`{"criterion": ..., "verdict": "met", "evidence": ...}`), and
+`leftovers`, the ids of the plan items holding what was not done, or `[]`. An item completed without a work record is saved
+with its evidence, but no time is accounted for it (`plan upsert` says so); start it with `step begin <step> --task <id>`. `step end` closes the time even if the accounting fails (exit 1); running it again
 repeats only the accounting. `checkup` and `ledger sync` also list anything left open.
 
 An open or paused work is continued under its own id. To try a finished work again, after the user chose it:
