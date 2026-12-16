@@ -70,8 +70,15 @@ class EvidenceTest(TempRoot):
         with self.assertRaisesRegex(ValueError, "verification"):        # changed criteria are checked again
             self.save(self.base, status="completed", acceptance=["the total is 11"])
 
-    def test_an_item_that_never_ran_needs_no_evidence(self):
-        self.assertEqual(self.save(item("T-2", "completed"))["status"], "completed")
+    def test_an_item_that_never_ran_needs_the_same_evidence(self):
+        """Completing by `plan upsert` alone (no step, no work record) must not skip the gate."""
+        for extra in ({}, {"leftovers": []}, {"verification": [{"criterion": "T-2 is done", "verdict": "met", "evidence": "x"}]}):
+            with self.assertRaisesRegex(ValueError, "requires (leftovers|verification)"):
+                self.save(item("T-2", "completed"), **extra)
+        done = self.save(item("T-2", "completed"), leftovers=[],
+                         verification=[{"criterion": "T-2 is done", "verdict": "met", "evidence": "tests/results/x.log"}])
+        self.assertEqual(done["status"], "completed")
+        self.assertEqual(done["work_ids"], [])
 
 
 class OrderCommandTest(StepCommandTest):

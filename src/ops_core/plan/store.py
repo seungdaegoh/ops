@@ -138,13 +138,14 @@ class PlanStore:
 
     @staticmethod
     def _check_leftovers(item, prior, items):
-        """Completing an item that work ran on says what is left: ids of other plan items, or an empty list for nothing."""
+        """Completing an item says what is left: ids of other plan items, or an empty list for nothing. This holds for every
+        completion, also for an item no work record is linked to: a plan item completed by hand must not skip the evidence."""
         if "leftovers" not in item and prior and prior.get("status") == item["status"] == "completed" and "leftovers" in prior:
             item["leftovers"] = prior["leftovers"]
         left = item.get("leftovers")
         if left is None:
-            if item["status"] == "completed" and item["work_ids"] and not (prior and prior.get("status") == "completed"):
-                raise ValueError("completing a plan item that was run requires leftovers: the ids of the plan items "
+            if item["status"] == "completed" and not (prior and prior.get("status") == "completed"):
+                raise ValueError("completing a plan item requires leftovers: the ids of the plan items "
                                  "holding what was not done (save those first), or [] when nothing is left")
             return
         known = {row["id"] for row in items} - {item["id"]}
@@ -153,7 +154,8 @@ class PlanStore:
 
     @staticmethod
     def _check_verification(item, prior):
-        """Completing an item that work ran on shows how every acceptance line was checked: met, with evidence."""
+        """Completing an item shows how every acceptance line was checked: met, with evidence. A completion without a work record
+        needs the same evidence; otherwise `plan upsert` with status completed would skip the whole gate."""
         again = bool(prior) and prior.get("status") == item["status"] == "completed" and prior.get("acceptance") == item.get("acceptance")
         if "verification" not in item and again and "verification" in prior:
             item["verification"] = prior["verification"]
@@ -162,7 +164,7 @@ class PlanStore:
                 isinstance(r, dict) and isinstance(r.get("criterion"), str) and r["criterion"].strip()
                 and r.get("verdict") in VERDICTS and isinstance(r.get("evidence", ""), str) for r in rows)):
             raise ValueError("verification must be a list of {criterion, verdict: met|unmet|unknown, evidence}")
-        if item["status"] != "completed" or not item["work_ids"] or again:
+        if item["status"] != "completed" or again:
             return
         rows = rows or []
         failed = ["%s (%s)" % (r["criterion"], r["verdict"]) for r in rows if r["verdict"] != "met"]
@@ -174,7 +176,7 @@ class PlanStore:
         shown = {r["criterion"].strip() for r in rows if r.get("evidence", "").strip()}
         missing = [str(line) for line in lines if str(line).strip() not in shown]
         if missing:
-            raise ValueError("completing a plan item that was run requires verification: for every acceptance line, word for "
+            raise ValueError("completing a plan item requires verification: for every acceptance line, word for "
                              "word, {\"criterion\": line, \"verdict\": \"met\", \"evidence\": what you checked}. "
                              "Without evidence: %s" % "; ".join(missing))
 

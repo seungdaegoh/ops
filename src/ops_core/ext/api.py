@@ -109,6 +109,14 @@ class LifecycleHook(Protocol):
     def __call__(self, event: str, ctx, payload: dict) -> None: ...      # events: ledger.synced, work.finished, ...
 
 
+class PlanCheck(Protocol):
+    """Registered with `registry.add_plan_check`. Called before a plan item is saved, with the item as given and its saved
+    revision (None for a new item). Raise ValueError to refuse the save; return to accept. It runs after the item is read
+    and before Core writes, so it must not write the plan itself."""
+
+    def __call__(self, ctx, item: dict, prior: Optional[dict]) -> None: ...
+
+
 class Command(Protocol):
     name: str
 
