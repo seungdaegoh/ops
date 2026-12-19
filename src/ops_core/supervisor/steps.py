@@ -17,6 +17,7 @@ from ops_core.plan import PlanStore, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor.service import begin_step, finish_step
+from ops_core.supervisor.skills import required_skills, required_text
 from ops_core.work import record
 
 
@@ -90,6 +91,14 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         out.update(_make_target(ctx, store, work_id, items, reused))
     if work_id:
         _link_plan_items(ctx, work_id, tasks)
+    required = required_skills(registry)
+    if required:        # delivered with every step, and the delivery is kept in the work record
+        out["required_extension_skills"] = [{key: item[key] for key in ("stack", "name", "path")} for item in required]
+        if work_id:
+            names = ", ".join("%s/%s" % (item["stack"], item["name"]) for item in required)
+            store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": "required extension skills: %s" % names,
+                                   "refs": [item["path"] for item in required]})
+        sys.stderr.write(required_text(registry))
     if work_id is None:
         out["messages"].append("work not recorded: the entrypoint %r is excluded by policy" % step)
     print(json.dumps(out, ensure_ascii=False, indent=2))

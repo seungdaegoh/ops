@@ -170,6 +170,20 @@ charged by another step is not charged twice, a step that was never ended counts
 watched file made outside the steps costs the conversation that ended with it (never below `external_change_minutes`).
 Without a log for the project the wall-clock rules stay.
 
+## Extension or library
+
+An **Ops extension is different from attaching any other stack**, although both are connected with `ops stack attach`.
+
+| | Extension | Library (any other attached stack) |
+|---|---|---|
+| Purpose | improve the quality of the work | give knowledge and tools |
+| When its skills are used | **in every request**, without judging whether they apply | only when they fit the request |
+| How it is recognised | `"kind": "extension"` in `stack.json`, or a stack with a module | `"kind": "library"`, or no module |
+
+Core delivers the extension skills itself: `skill required` prints them in full, and `step begin` (which also notes them in
+the work record) and `skill internal <name>` print them again. Its code still runs only with your approval. Core cannot
+force an agent that never calls Core.
+
 ## Attaching a library
 
 ```sh
