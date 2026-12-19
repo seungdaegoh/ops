@@ -9,12 +9,14 @@ from ops_core.ledger import user_time
 
 _RUN = ("orchestrate", "execute-task", "verify-result", "finalize-work")
 
+_SOLVE = ("orchestrate", "diagnose-work", "solve-problem", "execute-task", "verify-result", "finalize-work")
+
 _ROUTES = {
     "plan": ("request-intake", "plan"),
     "run": _RUN,
     "status": ("status",),
     "diagnose": ("diagnose-work",),
-    "solve": ("diagnose-work", "solve-problem", "verify-result", "orchestrate", "finalize-work"),
+    "solve": _SOLVE,
     "review-plan": ("review-plan",),
     "improve-extension": ("improve-extension-skill",),
     "attach": ("manage-stack",),
@@ -28,7 +30,7 @@ _RETRY_TARGETS = {
     "run": _RUN,
     "execution": _RUN,
     "plan": ("review-plan",),
-    "problem": ("solve-problem", "verify-result", "finalize-work"),
+    "problem": _SOLVE,
 }
 
 

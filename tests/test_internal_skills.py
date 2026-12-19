@@ -172,3 +172,19 @@ class RenamedProceduresTest(unittest.TestCase):
             assert (internal / "wrap-up-run" / "notes.txt").is_file()          # the folder holds the user's file
             assert (internal / "attach-stack" / "SKILL.md").is_file()          # edited header: not Core's copy
             assert len(installed - {"attach-stack"}) == 15
+
+
+class RoundTextTest(unittest.TestCase):
+    """The order inside an item comes from the program; the texts must send the agent to it and not name another order."""
+    text = SkillTextTest.text
+
+    def test_the_check_is_run_in_every_round_and_its_answer_is_followed(self):
+        assert "always run `step verify" in self.text("internal/verify-result")
+        assert "Do what `next` names" in self.text("internal/verify-result")
+        for relative in ("talk", "internal/orchestrate", "internal/execute-task"):
+            assert "`step verify`" in self.text(relative) and "`next`" in self.text(relative), relative
+
+    def test_the_way_of_making_is_changed_and_the_result_is_made_again(self):
+        improve = self.text("internal/improve-result")
+        assert "not the finished result by hand" in improve
+        assert "go on with `execute-task` and `verify-result`" in improve

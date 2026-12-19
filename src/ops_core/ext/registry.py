@@ -11,6 +11,9 @@ CORE_SETTING_KEYS = ("limits", "daily_limits", "timezone", "reset", "user_time",
                      "policy_version", "plan")
 
 
+STAGE_POINTS = ("verify", "improve")     # both run inside `step verify`
+
+
 class Registry:
     def __init__(self):
         self.usage_sources = []
@@ -21,6 +24,8 @@ class Registry:
         self.status_sections = []
         self.hooks = {}            # event -> [callable]
         self.plan_checks = []      # callables (ctx, item, prior) -> None; raising refuses the plan save (see check_plan_item)
+        self.stage_handlers = {point: [] for point in STAGE_POINTS}   # point -> [{name, handler}] (see add_stage_handler)
+        self.registering = None    # the stack whose `register` runs now: its handlers carry its name
         self.commands = []
         self.cycles = []           # Cycle objects: the use cases
         self.stacks = []           # attached stack metadata; source trees are never copied into Core
@@ -114,6 +119,18 @@ class Registry:
         """Declare a rule a plan item must meet before Core saves it. Core's own rules (acceptance, evidence for a completion)
         stay in force; a check can only add a refusal, never lift one."""
         self.plan_checks.append(check)
+
+    def add_stage_handler(self, point, handler):
+        """Take part in every `step verify`. `verify(ctx, request)` judges the result and returns {"status": "pass"|"fail"|
+        "need_agent", "score", "message", "instructions", "result_file"}; only the status is required. `improve(ctx, request,
+        verdict)` runs after this extension's own fail and returns text: what to change in the means (the skill or tool that makes
+        the result), not in the result itself. One handler for each point and extension."""
+        if point not in self.stage_handlers:
+            raise ValueError("unknown stage point %r; there are: %s" % (point, ", ".join(STAGE_POINTS)))
+        name = self.registering or getattr(handler, "__module__", None) or repr(handler)
+        if any(row["name"] == name for row in self.stage_handlers[point]):
+            raise ValueError("%s already has a %s handler" % (name, point))
+        self.stage_handlers[point].append({"name": name, "handler": handler})
 
     def check_plan_item(self, ctx, item, prior):
         """Run every plan check on the item as given (`prior` is its saved revision or None). Unlike a lifecycle hook, a check

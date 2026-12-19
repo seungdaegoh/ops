@@ -2,7 +2,9 @@
 from ops_core.ledger import gate, usage, user_time
 from ops_core.plan import PlanStore, sync_view
 from ops_core.plan.owner import PlanConflict, plan_owner
+from ops_core.supervisor import completion
 from ops_core.supervisor.workflow import step_kind
+from ops_core.work import record
 
 
 def _kind(ctx, registry, name, strict=True):
@@ -49,14 +51,20 @@ def gate_ai_call(ctx, registry, module, calls=1):
 
 def save_plan_item(ctx, item, registry=None):
     """Persist a plan revision and refresh its generated read-only view. Plan checks of attached extensions run first and may
-    refuse the save."""
+    refuse the save. An item becomes completed only when its newest result-making work passed `step verify`."""
     owner = plan_owner(ctx.config)
     if owner:
         raise PlanConflict("the plan file belongs to %r; update it by that stack's rules" % owner)
     store = PlanStore(ctx)
-    if registry is not None and registry.plan_checks:
+    if registry is not None:
         prior = next((row for row in store.list() if row["id"] == item.get("id")), None)
-        registry.check_plan_item(ctx, item, prior)
+        if registry.plan_checks:
+            registry.check_plan_item(ctx, item, prior)
+        if item.get("status") == "completed" and not (prior and prior["status"] == "completed"):
+            work_ids = list(dict.fromkeys(list(item.get("work_ids") or []) + list((prior or {}).get("work_ids") or [])))
+            refused = completion.item_refusal(ctx, registry, record.Store(ctx, registry), work_ids)
+            if refused:
+                raise PlanConflict("the item is not completed: %s" % refused)
     saved = store.upsert(item, ctx.now)
     view = sync_view(ctx, store.list())
     return saved, view

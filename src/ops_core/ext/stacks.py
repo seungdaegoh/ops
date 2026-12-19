@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ops_core import __version__
 from ops_core.core.lock import lock_exclusive, replace_atomic, unlock
+from ops_core.ext import roles as role_rules
 from ops_core.ext.api import API_VERSION
 from ops_core.ext.registry import CORE_SETTING_KEYS
 from ops_core.plan import owner as plan_owner_mod
@@ -113,6 +114,12 @@ def _validated(data, path):
             raise ValueError("stack requires %s; this is %s" % (requirement, __version__))
     if data.get("kind") not in (None, "extension", "library"):
         raise ValueError("%s: kind is extension or library" % path)
+    roles = data.get("roles")
+    if roles is not None:
+        if not isinstance(roles, dict) or set(roles) - set(role_rules.ROLES):
+            raise ValueError("%s: roles maps %s to a skill folder" % (path, ", ".join(role_rules.ROLES)))
+        if (data.get("kind") or ("extension" if data.get("module") else "library")) != "extension":
+            raise ValueError("%s: only an extension brings roles; set kind to extension" % path)
     plan_source = data.get("plan_source")
     if plan_source is not None:
         chosen = Path(plan_source)
@@ -141,6 +148,8 @@ def _external_declaration(ctx, path, source):
         data["module"] = dict(data["module"], path=below(data["module"].get("path")))
     if data.get("code"):
         data["code"] = [below(item) for item in data["code"]]
+    if data.get("roles"):
+        data["roles"] = {role: below(item) for role, item in data["roles"].items()}
     return data
 
 
@@ -191,6 +200,17 @@ def _declared(source, data):
         for item in entry.get("policy") or []:
             policies.add(str(_inside(base, item)))
     return list(skills.values()), sorted(knowledge), sorted(policies)
+
+
+def _roles(source, data, skills):
+    """{role: path of its SKILL.md}; each must be one of the declared skills, so its content is recorded with them."""
+    known, found = {item["path"] for item in skills}, {}
+    for role, folder in sorted(((data or {}).get("roles") or {}).items()):
+        path = str(_inside(source, folder) / "SKILL.md")
+        if path not in known:
+            raise ValueError("role %r: %s is not one of the declared skills" % (role, folder))
+        found[role] = path
+    return found
 
 
 def _code_files(source, data):
@@ -256,6 +276,7 @@ def inspect_stack(ctx, source, name=None, external=None):
         "kind": (data or {}).get("kind"),
         "plan_source": (data or {}).get("plan_source"),
         "skills": skills,
+        "roles": _roles(source, data, skills),
         "knowledge": knowledge,
         "policies": policies,
         "code_sha256": _digest(digest_input, lambda path, rel: True) if code else None,
@@ -280,6 +301,8 @@ class StackStore:
                 stack["source"] = convert(stack["source"])
             for skill in stack.get("skills", []):
                 skill["path"] = convert(skill["path"])
+            if stack.get("roles"):
+                stack["roles"] = {role: convert(path) for role, path in stack["roles"].items()}
             for key in ("knowledge", "policies"):
                 if key in stack:
                     stack[key] = [convert(item) for item in stack[key]]
@@ -360,8 +383,16 @@ class StackStore:
             if stack is None:
                 raise KeyError("unknown stack: %s" % name)
             stack["enabled"] = bool(enabled)
+            if enabled:
+                self._refuse_conflict(data["stacks"])
             self._write(data)
             return dict(stack)
+
+    @staticmethod
+    def _refuse_conflict(stacks):
+        reason = role_rules.conflict([item for item in stacks if item.get("enabled", True)])
+        if reason:
+            raise ValueError(reason)
 
     def list(self):
         stacks = self.read()["stacks"]
@@ -426,6 +457,7 @@ class StackStore:
             if any(item["name"] == summary["name"] for item in data["stacks"]):
                 raise ValueError("stack %r is already attached" % summary["name"])
             summary["enabled"] = True
+            self._refuse_conflict(data["stacks"] + [summary])
             if not summary["declared"]:
                 if self.declaration_path(summary["name"]).is_file():       # left over from an earlier attach: do not lose it
                     self._drop_declaration(summary)
@@ -522,7 +554,11 @@ class StackStore:
             raise RuntimeError("module %s was found outside the reviewed folder: %s" % (module["name"], origin))
         if getattr(imported, "API_VERSION", API_VERSION) != API_VERSION:
             raise RuntimeError("unsupported extension API version")
-        imported.register(registry)
+        registry.registering = stack["name"]
+        try:
+            imported.register(registry)
+        finally:
+            registry.registering = None
 
     def detach(self, name, keep_plan=False):
         with self._locked() as data:
@@ -582,7 +618,7 @@ class StackStore:
                     stack["code_enabled"] = False
                     warnings.append("stack %s cannot be read; code is disabled: %s" % (stack["name"], exc))
                     continue
-                for key in ("skills", "knowledge", "policies", "outside_root", "declared", "module", "kind", "plan_source", "code_files"):
+                for key in ("skills", "roles", "knowledge", "policies", "outside_root", "declared", "module", "kind", "plan_source", "code_files"):
                     stack[key] = summary[key]
                 if edited:
                     stack["declaration_edited"] = True
@@ -598,6 +634,9 @@ class StackStore:
                 written = stack.get("plan_written")
                 if written is not None and written.get("source") != summary["plan_source"]:
                     warnings.append("stack %s now declares another plan file; approve it again" % stack["name"])
+            reason = role_rules.conflict([item for item in data["stacks"] if item.get("enabled", True)])
+            if reason:
+                warnings.append(reason)
             self._name_skills(data["stacks"])
             self._write(data)
         return warnings

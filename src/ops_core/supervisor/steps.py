@@ -1,4 +1,4 @@
-"""`step begin|end|check`: the thin commands that keep the order and the accounting of one step in Core code.
+"""`step begin|end|check` (`step verify` is in rounds.py): the thin commands that keep the order and the accounting of one step in Core code.
 
 The agent still decides what to do inside a step. These commands only apply what a step declares: the person-time rule of its
 kind, one work record, and the closing accounting. Core never reads the content of the work.
@@ -16,8 +16,9 @@ from ops_core.ledger import user_time
 from ops_core.plan import PlanStore, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
+from ops_core.supervisor import completion, rounds
 from ops_core.supervisor.service import begin_step, finish_step
-from ops_core.supervisor.skills import required_skills, required_text
+from ops_core.supervisor.skills import check_methods, required_skills, required_text, with_methods
 from ops_core.work import record
 
 
@@ -31,11 +32,14 @@ def _say(result):
     return list(result.out)
 
 
-def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None):
+def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None, diagnose=None):
     """Declared? -> the time rule of its kind -> a work record (an open twin is reused). Prints one JSON object.
 
     `retry_of` names a finished work that is tried again: it gets a new work linked to it, with the reason and the attempt
-    number. An open (also paused) work is not retried but continued under its own id."""
+    number. An open (also paused) work is not retried but continued under its own id.
+
+    `diagnose` ("" or the id of the work that failed) makes finding the cause the first step: in a conversation to answer why,
+    in an autonomous step to solve the problem."""
     try:
         kind = user_time.declared_kind(user_time.deep_settings(ctx), registry, step)
     except ValueError as exc:
@@ -46,6 +50,14 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         return 1
     store = _store(ctx, registry)
     tasks = list(tasks or [])
+    try:
+        if diagnose:
+            _problem_step(ctx, registry, store, step, kind, diagnose)
+        if diagnose is not None or kind != "attended":
+            check_methods(registry)
+    except (ValueError, record.RecordError) as exc:
+        print("ops: not started. %s" % exc, file=sys.stderr)
+        return 1
     retry = None
     if retry_of or reason:
         try:
@@ -91,18 +103,44 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         out.update(_make_target(ctx, store, work_id, items, reused))
     if work_id:
         _link_plan_items(ctx, work_id, tasks)
-    required = required_skills(registry)
+    if work_id and kind != "attended":      # the code says what comes first, also when an open work is continued
+        events = store.read_events(work_id)
+        if diagnose is not None and rounds.problem_of(events) is None:
+            if rounds.verdicts(events):
+                out["messages"].append("%s already has checked rounds: it goes on as it began, without --diagnose" % work_id)
+            else:
+                events.append(_mark_problem(ctx, store, work_id, diagnose))
+        out.update(round=rounds.current_round(events), next=with_methods(registry, rounds.next_step(events)))
+    elif work_id and diagnose is not None:      # only the cause is asked for: nothing is changed, so there is no round
+        _mark_problem(ctx, store, work_id, diagnose)
+        out["next"] = with_methods(registry, {"procedure": "diagnose-work", "then": ["answer"], "about": diagnose or None})
+    only = "diagnose-work" if kind == "attended" and diagnose is not None else None
+    required = required_skills(registry, only)
     if required:        # delivered with every step, and the delivery is kept in the work record
         out["required_extension_skills"] = [{key: item[key] for key in ("stack", "name", "path")} for item in required]
         if work_id:
             names = ", ".join("%s/%s" % (item["stack"], item["name"]) for item in required)
             store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": "required extension skills: %s" % names,
                                    "refs": [item["path"] for item in required]})
-        sys.stderr.write(required_text(registry))
+        sys.stderr.write(required_text(registry, only))
     if work_id is None:
         out["messages"].append("work not recorded: the entrypoint %r is excluded by policy" % step)
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
+
+
+def _problem_step(ctx, registry, store, step, kind, about):
+    """The work that failed must be known, and its problem is solved in its own step: the same checks then judge the result."""
+    failed = store.load(about)["entrypoint"]
+    if kind != "attended" and failed != step and user_time.declared_kind(
+            user_time.deep_settings(ctx), registry, failed, strict=False) == "autonomous":
+        raise ValueError("%s is a work of step %r: use `step begin %s --diagnose %s`" % (about, failed, failed, about))
+
+
+def _mark_problem(ctx, store, work_id, about):
+    event = {"event_type": "diagnose", "at": record.iso(ctx.now), "about": about or None}
+    store.append(work_id, event)
+    return event
 
 
 def _items_of(ctx, tasks):
@@ -207,6 +245,11 @@ def end(ctx, registry, step, outcome="completed", reports=(), note=None, work_id
         print("ops: %d open works for step %r (%s); pass --work-id" % (len(targets), step, ", ".join(s["work_id"] for s in targets)),
               file=sys.stderr)
         return 2
+    if outcome == "completed" and targets and targets[0]["status"] in record.OPEN_STATUSES:     # before anything is closed
+        refused = completion.refusal(ctx, registry, store, targets[0]["work_id"])
+        if refused:
+            print("ops: not ended. %s" % refused, file=sys.stderr)
+            return 1
     out = {"step": step, "kind": kind, "work_id": None, "accounted": None, "messages": []}
     code, retried = 0, False
     at = ctx.now

@@ -31,7 +31,7 @@ Sort the request into one intent. The internal skills run in the order shown. `j
 | `run` | `orchestrate` → `execute-task` → `verify-result` → `finalize-work` | no |
 | `status` | `status` | no |
 | `diagnose` | `diagnose-work` | yes |
-| `solve` | `diagnose-work` → `solve-problem` → `verify-result` → `orchestrate` → `finalize-work` | yes |
+| `solve` | `orchestrate` → `diagnose-work` → `solve-problem` → `execute-task` → `verify-result` → `finalize-work` | yes |
 | `review-plan` | `review-plan` | yes |
 | `improve-extension` | `improve-extension-skill` | no |
 | `attach` | `manage-stack` | no |
@@ -39,9 +39,9 @@ Sort the request into one intent. The internal skills run in the order shown. `j
 | `list-stacks` | `manage-stack` | no |
 | `sync` | `manage-stack` | no |
 | `detach` | `manage-stack` | no |
-| `retry` | `retry-workflow` → target: the `run` row (target `run` or `execution`), `review-plan` (`plan`), `solve-problem` (`problem`) | by target |
+| `retry` | `retry-workflow` → target: the `run` row (target `run` or `execution`), `review-plan` (`plan`), the `solve` row (`problem`) | by target |
 
-In a `run` or `solve` request `orchestrate` chooses the next action from the verdicts: `improve-result` for a shortfall with a clear cause (then `verify-result` again), `diagnose-work` when the cause is unclear, `review-plan` when a prerequisite changed. These are not separate intents.
+In a `run` or `solve` request the program sets the order inside an item: `step begin` and `step verify` print the round and `next`, and you do exactly that (`improve-result` then `execute-task` then `verify-result` after a shortfall, `diagnose-work` first when its cause is unknown). Begin a `solve` with `step begin <step> --task <id> --diagnose <work_id>`: its `next` starts with the cause, and every round repairs with `solve-problem`. Begin a `diagnose` with `step begin talk --diagnose <work_id>` (an open conversation goes on): answer the cause and change nothing. `next.skills` names the extension skill that brings the method of a procedure; `skill internal <procedure>` prints both. `orchestrate` chooses the items, and `review-plan` when a prerequisite changed. These are not separate intents.
 
 `retry` is reached three ways: the user asks; after a failed, blocked or stopped result you offer the targets and they pick; `status` shows a target with new evidence. Retry never starts by itself. If the target is unclear, ask.
 
@@ -50,7 +50,7 @@ In a `run` or `solve` request `orchestrate` chooses the next action from the ver
 - Criteria: completion criteria come from the source or from the user's own words. A title is not a completion criterion: when an item is to run and none is given, ask the user, and do not run it until they answer. Save a user's answer as the whole sentence, endings included: copy it, do not shorten it into a note or change how it ends.
 - Work handed over by another party: a reply that accepts it names, in the reply file, the starting point the work will continue from (the revision, tag or folder the package names, or the one you chose), so the other party can check it before work starts.
 - Limits: never ask the user to set limits. Show those in force and go on. Before every AI call run `ledger gate --module <kind>`; if it refuses, do not make the call. Usage is collected automatically; never ask for token totals.
-- Work: one work record per unit of work, linked to the plan item (`step begin … --task <id>`, `step end`). Plan, work and attempt history stay linked by stable IDs. Register the plan item before the work and complete it only with evidence; an item completed with no work record has no accounted time.
+- Work: one work record per unit of work, linked to the plan item (`step begin … --task <id>`, `step end`). Plan, work and attempt history stay linked by stable IDs. Register the plan item before the work and complete it only with evidence; an item completed with no work record has no accounted time. A result is checked with `step verify` in every round; without a pass, `completed` is refused. Never work around a refusal.
 - Output: `step begin` for the work prints `target`, the folder for its output (the item's `target`, else the project's, else a folder named after the project next to the state folder). Put the files the work produces there, not elsewhere in the workspace, and name the folder when you report. Core creates and records it; it does not check what is written.
 - Approval: never run code, attach a stack or hand over a plan file without the user's approval of exactly what was shown.
 - Plan: `plan show` names the owner. Core owns it: change it with `plan upsert`. A stack owns it: Core only reads.

@@ -21,9 +21,11 @@ A small, dependency-free core for tracking AI-assisted work: **work records**, a
 ## How work is coordinated
 
 `talk` is the user's entry point. `plan` breaks the goal into tasks, and `orchestrate`
-selects the next approved action. `execute-task` and `improve-result` produce an
-output result for `verify-result` to check against the task's criteria.
-The verdict returns to `orchestrate`, which can continue, improve, or stop.
+selects the next approved item. `execute-task` makes an output result and
+`verify-result` checks it against the task's criteria. Inside an item the program
+keeps the order: `step verify` records each round and prints what comes next
+(improve how the result is made, make it again, check it again), at most three
+rounds. The finished item returns to `orchestrate`, which can continue or stop.
 Once the required results are ready, `verify-result` checks the combined
 result against the request. If the overall goal is unmet and work remains
 within scope, the flow returns to `plan`. Otherwise `talk` reports the result
@@ -114,6 +116,7 @@ The agent skill `talk` calls Core through a few thin commands; you rarely type t
 
 ```sh
 ops --root . step begin talk            # time rule of the step's kind + a work record (reused if open)
+ops --root . step verify work --criteria met   # check the result: records the round, prints the next step
 ops --root . step end talk              # finish and account the work, stop the time (autonomous: seal)
 ops --root . status                     # read-only view: budget, time, work, plan, stacks, extension sections
 ops --root . step check                 # time sessions and works still open; exit 1 if any
@@ -130,6 +133,61 @@ linked to it: `verification`, one row per acceptance line (`{"criterion": ..., "
 `leftovers`, the ids of the plan items holding what was not done, or `[]`. An item completed without a work record is saved
 with its evidence, but no time is accounted for it (`plan upsert` says so); start it with `step begin <step> --task <id>`. `step end` closes the time even if the accounting fails (exit 1); running it again
 repeats only the accounting. `checkup` and `ledger sync` also list anything left open.
+
+### Rounds and the pass record
+
+`step begin` of an autonomous step prints `round` and `next`, the procedure that comes first. After each attempt
+`step verify <step> --criteria met|unmet [--cause clear|unknown] [--artifact <path>]` takes the agent's own verdict on the
+criteria, runs the checks of the attached extensions (also when the criteria are unmet, so every round has its score), and
+records one verdict with the hashes of the result files (default: every file in the output folder).
+
+| Exit | Meaning | `next` |
+|---|---|---|
+| 0 | both checks passed | `finalize-work`, outcome `completed` |
+| 1 | not passed | `improve-result` → `execute-task` → `verify-result`; `diagnose-work` first when the cause is unknown; `extension-review` when an extension needs the agent's review (this costs no round); after the third failed round `finalize-work`, outcome `failed` |
+| 2 | usage error, nothing recorded | |
+| 3 | three rounds already failed | `finalize-work`, outcome `failed` |
+
+A work of an autonomous step is closed as `completed` only after a pass: `step end`, `work finish` and a plan item saved as
+`completed` are refused (exit 1) when there is none, when a checked file changed since, or when the extensions changed. `failed`
+and `abandoned` need no pass. `work exec` leaves such a work open until it is checked. Without an extension the pass is the
+agent's own verdict: Core keeps the order and the record, it cannot tell whether that verdict is right.
+
+#### A problem to explain or to solve
+
+`step begin talk --diagnose <work_id>` asks only why a work failed: `next` is `diagnose-work`, then the answer. No round, nothing
+is changed. `step begin <step> --task <id> --diagnose [<work_id>]` solves it: `next` is `diagnose-work` → `solve-problem` →
+`execute-task` → `verify-result`, and later rounds repair with `solve-problem` too. Use the step of the work that failed.
+
+#### Roles: Core's frame, the extension's method
+
+An extension names the skill that brings the method of a Core procedure in its `stack.json`:
+
+```json
+"roles": {"diagnose": "skills/diagnose-report", "solve": "skills/solve-report", "improve": "skills/improve-report"}
+```
+
+| Role | Procedure |
+|---|---|
+| `plan` | `request-intake`, `plan`, `review-plan` |
+| `retry` | `retry-workflow` |
+| `prepare` | `improve-extension-skill` |
+| `diagnose` | `diagnose-work` |
+| `solve` | `solve-problem`; without it `improve` is used, so an attached extension also takes part here |
+| `improve` | `improve-result` |
+| `report` | `finalize-work` |
+| `verify` | the review a check asks for with `need_agent` |
+
+The program pairs them: `next.skills` names the skill for each procedure, and `skill internal <procedure>` prints Core's text
+followed by it. Core keeps records, limits, approval and the completion rule. Each role except `improve` and `verify` belongs to
+one extension at a time (`stack attach` and `stack enable` refuse a second one). A role skill that is missing or changed since
+`stack attach` or `stack sync` stops the step instead of being replaced by another method. An extension without `roles` works as
+before: all its skills are listed under `read`.
+
+An extension takes part with `registry.add_stage_handler("verify", check)`, which returns
+`{"status": "pass" | "fail" | "need_agent", "score": 72, "message": "...", "instructions": "...", "result_file": "..."}` (only
+the status is required), and `add_stage_handler("improve", advise)`, which returns text after its own fail. An error in a check
+is a fail.
 
 An open or paused work is continued under its own id. To try a finished work again, after the user chose it:
 `step begin <step> --retry-of <work_id> --reason "..."` starts a new work linked to it, with its attempt number.
@@ -153,6 +211,7 @@ Core counts what passes through its commands. It does not watch the agent, so th
 - **A model call without `ledger gate`** — no decision is logged and no tokens are charged (usage collected by `ledger sync`
   from a usage source is still added).
 - **Work done without `step begin`** — no person time, AI time or work record.
+- **A plan item completed without any work record** — there is no round to check; only its `verification` rows are required.
 - **A work that was cut off** — until `work recover --apply`, `step check` lists it; after that it is closed as
   `interrupted` and its AI time is not added to the ledger.
 - **An attended step that was never ended** — `step check` lists it, but the next start closes it with 0 minutes, so only

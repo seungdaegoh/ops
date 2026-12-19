@@ -41,6 +41,7 @@ class StepCommandTest(TempRoot):
         self.assertEqual(begun["kind"], "autonomous")
         state = json.loads(self.cli("work", "status", begun["work_id"]).stdout)
         self.assertEqual(state["task_ids"], ["T-7"])
+        self.ok("step", "verify", "work", "--criteria", "met", now="2026-11-30T09:50:00")
         ended = self.ok("step", "end", "work", "--outcome", "completed", now="2026-11-30T10:00:00")
         self.assertEqual(ended["time"], "sealed")
 

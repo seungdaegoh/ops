@@ -19,13 +19,14 @@ Rules the tool keeps:
   most `work.wait_cap_minutes`) through the required hook `work.accounted`. An `accounted` event marks a work as done, so
   a repeated finish or `account --apply` never adds it twice; a failed required hook leaves the work un-accounted so it
   can be repeated, and the ledger ids / hook event ids keep the repeat from double counting.
+- finish as `completed` is refused (exit 1) for a work of an autonomous step without a pass record of `step verify`.
 - Entrypoints in settings `work.excluded_entrypoints` are not recorded unless --force.
 - finish --report FILE puts `work_id: <id>` into the report; with settings `work.report_hours_line` (a template with
   `%(hours)s`, e.g. "execution_hours: %(hours)s (measured)") it also puts the measured working time there (a line that starts
   the same way is replaced). The work.finished hook payload carries `elapsed_hours` and `report_paths`.
 - `exec ENTRYPOINT [--title T] -- COMMAND ...` runs a command as one new work: the work is started, the command runs with
   OPS_WORK_ID (plus the names in settings `work.exec_env_aliases`) set to its work_id, and the work is finished
-  `completed` (exit 0) or `failed`; the command's exit code is returned. If the work cannot be started the command still runs,
+  `completed` (exit 0) or `failed`; the command's exit code is returned. A work that still needs `step verify` stays open. If the work cannot be started the command still runs,
   unlinked.
 - A failed write exits 1 with a one-line message and no traceback; callers keep working (the record is a log).
 """
@@ -114,6 +115,10 @@ def fold(events):
             for ref in event.get("refs", []):
                 if ref not in state["refs"]:
                     state["refs"].append(ref)
+        elif kind == "diagnose":
+            state["diagnoses"] = {"work_id": event.get("about")}
+        elif kind == "verify":
+            state["last_verify"] = {key: event.get(key) for key in ("at", "round", "criteria", "verdict", "next")}
         elif kind == "pause" and state["status"] == "running":
             state["status"] = "paused"
             state["segments"][-1]["end"] = at
@@ -510,6 +515,12 @@ def cmd_finish(store, args, at):
     if state["status"] not in OPEN_STATUSES:
         print("no change: %s is already %s" % (args.work_id, state["status"]))
         return 0
+    if args.outcome == "completed":
+        from ops_core.supervisor import completion     # here, because the supervisor is built on this module
+        refused = completion.refusal(store.ctx, store.registry, store, args.work_id)
+        if refused:
+            print("work: not finished. %s" % refused, file=sys.stderr)
+            return EXIT_NOT_SAVED
     event = {"event_type": "finish", "at": iso(at), "outcome": args.outcome, "note": args.note or "",
              "report_paths": list(args.report or [])}
     finished = store.append(args.work_id, event, guard=lambda st: st["status"] in OPEN_STATUSES)
