@@ -9,6 +9,12 @@ This is the only user-facing Ops Core skill. It is where ideas are gathered and 
 
 Commands are `ops --root <workspace> ...` (`python3 -m ops_core.cli` is the same program). Core never reads the content of the work: you decide what to do, Core keeps the order and the accounting.
 
+## 0. Extensions are mandatory
+
+An attached stack is an **extension** or a **library** (`kind` in its `stack.json`; without it, a stack with a module is an extension). An extension exists to improve quality, so it is called every time. A library is knowledge and tools, used when it fits the request (section 1).
+
+The first command of every request, a status question included, is `skill required`. It prints every attached extension skill in full. Follow each of them for the whole request; do not decide that one does not apply. `step begin` and `skill internal` print them again. Run an extension's commands only when its code is approved; otherwise do the same step by reading the files, and say so. In the final report name the extensions you applied.
+
 ## 1. Start and time
 
 Look first: `skill list` (attached skills), `cycle list` (declared steps; Core's own cycle `core` has `talk` attended and `work` autonomous), `plan show` (who owns the plan). `status` shows everything at once, read-only. If an attached skill fits the request, read its `SKILL.md` completely before starting anything. Tool paths inside it are relative to that skill's `library_root`. The library is read-only: the plan, todo, reports, ideas and knowledge a skill reads or writes are the workspace's, never the library's own copies. A library tool that can only write inside the library is not run; do its step in the workspace with Core's commands.
@@ -57,4 +63,4 @@ In a `run` or `solve` request `orchestrate` chooses the next action from the ver
 
 ## 5. Finishing
 
-Show the status first, then the report. Report every `warning:` line the commands printed. The reply is for the user: it never names a command, an internal skill or a check, and a question to the user is its last line, written the way the host asks you to mark one. If the required cycle or collector is unavailable, say so and continue only with the Core-only behaviour the user asked for. Then `step end talk` if it is still open.
+Show the status first, then the report. Report every `warning:` line the commands printed. The reply is for the user: apart from the extensions of section 0, it never names a command, an internal skill or a check, and a question to the user is its last line, written the way the host asks you to mark one. If the required cycle or collector is unavailable, say so and continue only with the Core-only behaviour the user asked for. Then `step end talk` if it is still open.

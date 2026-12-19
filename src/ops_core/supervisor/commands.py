@@ -14,7 +14,7 @@ from ops_core.plan.views import ViewStore
 from ops_core.plan.owner import PlanConflict, plan_owner, read_plan
 from ops_core.supervisor import steps
 from ops_core.supervisor.service import save_plan_item
-from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill
+from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill, required_text
 
 
 def add_arguments(top):
@@ -43,6 +43,7 @@ def add_arguments(top):
 
     skill = top.add_parser("skill", help="skills of the attached stacks").add_subparsers(dest="skill_cmd", required=True)
     skill.add_parser("list")
+    skill.add_parser("required", help="the full text of every attached extension skill; all of them must be followed")
     skill.add_parser("show").add_argument("name")
     p = skill.add_parser("internal", help="Core's own procedures: the list, or the text of one (never a tool skill)")
     p.add_argument("name", nargs="?")
@@ -157,12 +158,15 @@ def _stack(ctx, registry, args):
     return 0
 
 
-def _internal_skill(args):
+def _internal_skill(args, registry):
     if not args.name:
         _print({"internal_skills": [{"name": name, "summary": internal_skill_summary(name)} for name in internal_skill_names()]})
         return 0
     try:
         sys.stdout.write(read_internal_skill(args.name))
+        block = required_text(registry)
+        if block:       # the procedure never arrives without the extension skills
+            sys.stdout.write("\n" + block)
     except (KeyError, ValueError) as exc:
         print("ops: %s" % (exc.args[0] if isinstance(exc, KeyError) else exc), file=sys.stderr)
         return 1
@@ -171,7 +175,10 @@ def _internal_skill(args):
 
 def _skill(ctx, registry, args):
     if args.skill_cmd == "internal":
-        return _internal_skill(args)
+        return _internal_skill(args, registry)
+    if args.skill_cmd == "required":
+        sys.stdout.write(required_text(registry) or "No extension is attached.\n")
+        return 0
     skills = list_attached_skills(registry)
     libraries = {item["name"]: item["source"] for item in registry.stacks}
     for item in skills:

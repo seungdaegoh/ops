@@ -164,7 +164,7 @@ _RULES = "# Rules of %(name)s\n\nWrite one rule per line. The agent reads this f
 def _files(name):
     module = module_name(name)
     values = {"name": name, "module": module, "api": API_VERSION}
-    declaration = {"name": name, "version": "0.1.0", "api_version": API_VERSION,
+    declaration = {"name": name, "version": "0.1.0", "api_version": API_VERSION, "kind": "extension",
                    "sources": [{"path": ".", "skills": ["skills"], "policy": ["RULES.md"]}],
                    "module": {"name": module, "path": "src"}, "code": ["src"],
                    "requires": ["ops>=%s" % __version__]}

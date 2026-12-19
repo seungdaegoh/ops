@@ -111,6 +111,8 @@ def _validated(data, path):
             raise ValueError("unsupported requirement: %r" % requirement)
         if _version_key(__version__) < _version_key(match.group(1)):
             raise ValueError("stack requires %s; this is %s" % (requirement, __version__))
+    if data.get("kind") not in (None, "extension", "library"):
+        raise ValueError("%s: kind is extension or library" % path)
     plan_source = data.get("plan_source")
     if plan_source is not None:
         chosen = Path(plan_source)
@@ -251,6 +253,7 @@ def inspect_stack(ctx, source, name=None, external=None):
         "outside_root": not source.is_relative_to(root),
         "declared": declared,
         "module": (data or {}).get("module"),
+        "kind": (data or {}).get("kind"),
         "plan_source": (data or {}).get("plan_source"),
         "skills": skills,
         "knowledge": knowledge,
@@ -579,7 +582,7 @@ class StackStore:
                     stack["code_enabled"] = False
                     warnings.append("stack %s cannot be read; code is disabled: %s" % (stack["name"], exc))
                     continue
-                for key in ("skills", "knowledge", "policies", "outside_root", "declared", "module", "plan_source", "code_files"):
+                for key in ("skills", "knowledge", "policies", "outside_root", "declared", "module", "kind", "plan_source", "code_files"):
                     stack[key] = summary[key]
                 if edited:
                     stack["declaration_edited"] = True
