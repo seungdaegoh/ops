@@ -124,6 +124,7 @@ class StepTargetTest(StepCommandTest):
         self.settings["project"] = {"name": "Demo"}
         self.ok("plan", "upsert", "--item", json.dumps(item("T-2", target="results/t2")))
         self.assertEqual(Path(self.ok("step", "begin", "work", "--task", "T-2")["target"]), self.root.resolve() / "results/t2")
+        self.ok("step", "verify", "work", "--criteria", "met", now="2026-11-30T09:05:00")
         self.ok("step", "end", "work", now="2026-11-30T09:10:00")
         self.ok("step", "begin", "talk", now="2026-11-30T09:20:00")
         self.assertFalse((self.root / "Demo").exists())

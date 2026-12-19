@@ -1,6 +1,6 @@
 # Internal procedure: orchestrate
 
-Choose the next action of a run request: which item to take, whether to continue, improve, re-plan, diagnose or stop, and how to combine the results of several items. It decides; it does not do the work itself.
+Choose the next item of a run request, whether to go on, re-plan or stop, and how to combine the results of several items. The order inside one item is not chosen here: the program prints it. It decides; it does not do the work itself.
 
 ## Input
 An approved run request: a whole plan, one item the user named, or a retry handed over by `retry-workflow`, and the step the cycle declares for the work (`cycle list`; in Core's own cycle it is `work`).
@@ -14,9 +14,9 @@ Nothing of its own. It names the next item and the next procedure; that procedur
 ## Commands
 1. Pick the next item: `ready`, with every `depends_on` item `completed`. When one item is blocked, hold only the items that depend on it and go on with the independent ones. A cycle or a missing dependency is recorded on the items concerned, and the criteria of the whole request are checked again at the end.
 2. Check what the user approved: scope, limits, time. Never go beyond them, and never ask the user to change a limit.
-3. Hand the item to `execute-task`, then its result to `verify-result`. When several items ran, combine their results and have `verify-result` check the combined result against the criteria of the request.
-4. Choose from the verdict. All criteria met: `finalize-work`. A shortfall with a clear cause: `improve-result`, then `verify-result` again. Cause unclear or no progress: `diagnose-work`. A prerequisite or criterion changed: `review-plan`. A limit reached, an approval missing or nothing left that can proceed: stop and `finalize-work`.
-5. Do not repeat an improvement that brought no change; two such attempts in a row are a reason to stop and report.
+3. Hand the item to `execute-task`, then its result to `verify-result`. Inside the item `step begin` and `step verify` print the round and `next`: carry out `procedure`, then each one in `then`, and nothing else in between. When several items ran, combine their results and have `verify-result` check the combined result against the criteria of the request.
+4. When `next` is `finalize-work`, close the item and take the next one. A prerequisite or criterion changed: `review-plan`. A limit reached, an approval missing or nothing left that can proceed: stop and `finalize-work`.
+5. The program counts the rounds and ends the work after three failed ones. Do not start another work for the same item to get more rounds; a retry is the user's choice.
 6. Every work that was opened is closed by `finalize-work`; the request as a whole is reported by `talk`.
 
 ## Ask the user when

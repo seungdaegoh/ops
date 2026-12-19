@@ -54,6 +54,7 @@ class LeftOverWorkIsDeclaredTest(CliCase):
     def run_item(self):
         self.saved(id="T-1", status="ready", acceptance=["a"])
         self.assertEqual(self.cli("step", "begin", "work", "--task", "T-1").returncode, 0)
+        self.assertEqual(self.cli("step", "verify", "work", "--criteria", "met").returncode, 0)
 
     def test_completing_an_item_that_was_run_requires_saying_what_is_left(self):
         self.run_item()

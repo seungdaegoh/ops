@@ -11,12 +11,12 @@ class SupervisorWorkflowTest(unittest.TestCase):
         assert route_request("retry", "run") == run
         assert route_request("retry", "execution") == run
         assert route_request("retry", "plan") == ("review-plan",)
-        assert route_request("retry", "problem") == ("solve-problem", "verify-result", "finalize-work")
+        assert route_request("retry", "problem") == route_request("solve")
 
     def test_requests_use_the_new_internal_names_only(self):
         assert route_request("run") == ("orchestrate", "execute-task", "verify-result", "finalize-work")
         assert route_request("diagnose") == ("diagnose-work",)
-        assert route_request("solve") == ("diagnose-work", "solve-problem", "verify-result", "orchestrate", "finalize-work")
+        assert route_request("solve") == ("orchestrate", "diagnose-work", "solve-problem", "execute-task", "verify-result", "finalize-work")
         for intent in ("attach", "list-stacks", "sync", "detach"):
             assert route_request(intent) == ("manage-stack",)
         old = {"run", "wrap-up-run", "diagnose-run", "attach-stack"}

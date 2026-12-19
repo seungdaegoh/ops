@@ -15,8 +15,11 @@ A verdict for each criterion, kept in the work's checkpoint (`work checkpoint <w
 1. List the criteria exactly as written. A title is not a criterion; if none exists, say so instead of inventing one.
 2. For each criterion, look at the result itself, not at the claim that it was done, and name the file, value or record that shows it.
 3. Mark a criterion `not checked` when the evidence cannot be reached or judged. Never turn it into `met`.
-4. For a shortfall, state what is missing and which part of the result it affects, so `orchestrate` can choose between `improve-result` and `diagnose-work`.
+4. For a shortfall, state what is missing and which part of the result it affects, and whether its cause is clear.
 5. When an extension owns the stage, use its criteria and evidence and keep its report format.
+6. In a work that solves a problem, first repeat the `reproduce` step of its diagnosis. Then always run `step verify <step> --criteria met|unmet`, also after a shortfall: `met` only when every criterion is met, so a `not checked` one means `unmet`. Say `--cause clear` or `--cause unknown` for a shortfall, and name results outside the output folder with `--artifact <path>`. The program runs the checks of the attached extensions, records the round and prints `next`.
+7. Do what `next` names: `procedure` first, then each one in `then`. Exit 0: the result passed; change nothing in it afterwards, a changed file voids the pass. Exit 1: it did not pass; do not call it finished. Exit 3: the rounds are used up; `finalize-work` with the outcome `failed`.
+8. `next` is `extension-review`: carry out the review the extension asks for (its message and its skill), write the named `result_files`, and run `step verify` again.
 
 ## Ask the user when
 A criterion cannot be judged from the records and only the user knows what shows it is met.

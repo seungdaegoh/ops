@@ -12,8 +12,9 @@ from ops_core.plan import PlanStore
 from ops_core.plan.order import readiness
 from ops_core.plan.views import ViewStore
 from ops_core.plan.owner import PlanConflict, plan_owner, read_plan
-from ops_core.supervisor import steps
+from ops_core.supervisor import rounds, steps
 from ops_core.supervisor.service import save_plan_item
+from ops_core.work.record import RecordError
 from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill, required_text
 
 
@@ -48,7 +49,7 @@ def add_arguments(top):
     p = skill.add_parser("internal", help="Core's own procedures: the list, or the text of one (never a tool skill)")
     p.add_argument("name", nargs="?")
 
-    step = top.add_parser("step", help="begin, end and check one step: time rule, work record and accounting in one call").add_subparsers(dest="step_cmd", required=True)
+    step = top.add_parser("step", help="begin, verify, end and check one step: time rule, work record, rounds and accounting").add_subparsers(dest="step_cmd", required=True)
     p = step.add_parser("begin", help="apply the time rule of the step's kind and start (or reuse) its work; prints work_id")
     p.add_argument("step")
     p.add_argument("--task", action="append", help="plan item id (repeat); the work is linked to it")
@@ -56,6 +57,14 @@ def add_arguments(top):
     p.add_argument("--mode")
     p.add_argument("--retry-of", metavar="WORK_ID", help="the finished work this one tries again (the user chose it); needs --reason")
     p.add_argument("--reason", help="why it is tried again and what is different now")
+    p.add_argument("--diagnose", nargs="?", const="", metavar="WORK_ID", help="find the cause first: in `talk` to answer why that work failed, "
+                   "in an autonomous step to solve the problem")
+    p = step.add_parser("verify", help="check the result of the open work, record this round and print the next step (exit 0: passed)")
+    p.add_argument("step")
+    p.add_argument("--criteria", choices=rounds.CRITERIA, required=True, help="your own verdict on the acceptance criteria")
+    p.add_argument("--cause", choices=rounds.CAUSES, help="is the cause of the shortfall known?")
+    p.add_argument("--artifact", action="append", help="a file or folder of the result (repeat); default: the output folder of the work")
+    p.add_argument("--work-id", help="needed only when several works of this step are open")
     p = step.add_parser("end", help="finish and account the work, then stop the time (attended) or seal it (autonomous)")
     p.add_argument("step")
     p.add_argument("--outcome", choices=("completed", "failed", "abandoned"), default="completed")
@@ -163,8 +172,8 @@ def _internal_skill(args, registry):
         _print({"internal_skills": [{"name": name, "summary": internal_skill_summary(name)} for name in internal_skill_names()]})
         return 0
     try:
-        sys.stdout.write(read_internal_skill(args.name))
-        block = required_text(registry)
+        text, block = read_internal_skill(args.name), required_text(registry, args.name)
+        sys.stdout.write(text)
         if block:       # the procedure never arrives without the extension skills
             sys.stdout.write("\n" + block)
     except (KeyError, ValueError) as exc:
@@ -252,9 +261,11 @@ def _plan(ctx, args, registry=None):
 def _step(ctx, registry, args):
     if args.step_cmd == "begin":
         return steps.begin(ctx, registry, args.step, tasks=args.task, title=args.title, mode=args.mode,
-                           retry_of=args.retry_of, reason=args.reason)
+                           retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose)
     if args.step_cmd == "end":
         return steps.end(ctx, registry, args.step, outcome=args.outcome, reports=args.report, note=args.note, work_id=args.work_id)
+    if args.step_cmd == "verify":
+        return rounds.verify(ctx, registry, args.step, args.criteria, cause=args.cause, artifacts=args.artifact, work_id=args.work_id)
     return steps.check(ctx, registry)
 
 
@@ -270,6 +281,6 @@ def run(ctx, registry, args):
     except PlanConflict as exc:
         print("ops: %s" % exc, file=sys.stderr)
         return 1
-    except (KeyError, ValueError, OSError) as exc:
+    except (KeyError, ValueError, OSError, RecordError) as exc:
         print("ops: %s" % (exc.args[0] if isinstance(exc, KeyError) else exc), file=sys.stderr)
         return 2

@@ -3,6 +3,8 @@ import os
 import re
 from pathlib import Path
 
+from ops_core.ext.roles import PROCEDURES, methods
+
 
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _SKIP = {".git", "__pycache__", "reports", "node_modules", ".venv", "venv"}
@@ -78,21 +80,25 @@ def is_extension(stack):
     return (stack.get("kind") or ("extension" if stack.get("module") else "library")) == "extension"
 
 
-def required_skills(registry):
-    """Every skill of every extension that is attached and turned on, in a stable order. The text is what must be followed."""
+def required_skills(registry, procedure=None):
+    """Every skill of every extension that is attached and turned on, in a stable order. The text is what must be followed.
+    With `procedure`, an extension that names roles brings only the skill for that procedure."""
+    chosen = {item["path"] for item in methods(registry, procedure)} if procedure else set()
     found = []
     for stack in sorted((item for item in registry.stacks if is_extension(item)), key=lambda item: item["name"]):
         for skill in sorted(stack.get("skills", []), key=lambda item: item["name"]):
             path = Path(skill["path"])
+            if procedure and stack.get("roles") and skill["path"] not in chosen:
+                continue
             if path.is_file() and not path.is_symlink():
                 found.append({"stack": stack["name"], "name": skill["name"], "path": str(path),
                               "text": path.read_text(encoding="utf-8", errors="replace")})
     return found
 
 
-def required_text(registry):
+def required_text(registry, procedure=None):
     """The block Core puts in front of the agent; empty when no extension is attached."""
-    skills = required_skills(registry)
+    skills = required_skills(registry, procedure)
     if not skills:
         return ""
     parts = ["=== REQUIRED: attached extension skills. Follow every one in this request; do not judge whether it applies. ==="]
@@ -100,3 +106,29 @@ def required_text(registry):
         parts.append("--- %s / %s (%s) ---\n%s" % (item["stack"], item["name"], item["path"], item["text"].rstrip()))
     parts.append("=== end of required extension skills ===")
     return "\n".join(parts) + "\n"
+
+
+def with_methods(registry, following):
+    """`next` as it is printed: `skills` names the extension skill for each procedure in it, `read` the skills of extensions that
+    name no roles. What is not listed is done by Core's own text. Not recorded: it is looked up again when the work goes on."""
+    out, procedures = dict(following), [following["procedure"]] + list(following.get("then", []))
+    asking = following.get("extensions")
+    paired = {}
+    for procedure in procedures:
+        rows = [item for item in methods(registry, procedure) if procedure != "extension-review" or item["stack"] in (asking or [])]
+        if rows:
+            paired[procedure] = [{key: item[key] for key in ("stack", "role", "path")} for item in rows]
+    if paired:
+        out["skills"] = paired
+    if set(procedures) & {"improve-result", "solve-problem", "diagnose-work", "extension-review"}:
+        plain = {item["name"] for item in registry.stacks if not item.get("roles")}
+        paths = [item["path"] for item in required_skills(registry) if item["stack"] in plain]
+        if paths:
+            out["read"] = paths
+    return out
+
+
+def check_methods(registry):
+    """Raise ValueError when a skill named for a role cannot be used. Asked before a work starts or a round is counted."""
+    for procedure in PROCEDURES:
+        methods(registry, procedure)

@@ -129,6 +129,7 @@ What should be done differently, and when does it happen? One question at a time
 |---|---|
 | a working rule or policy | a line in `%(name)s/RULES.md` |
 | a repeatable procedure | `%(name)s/skills/<skill name>/SKILL.md` with `name` and `description` |
+| its own way of doing one of Core's procedures (plan, retry, prepare, diagnose, solve, improve, report, verify) | the skill as above, and `"roles": {"solve": "skills/<skill name>"}` in `%(name)s/stack.json`; Core keeps records, limits and approval |
 | a stage with the user or for the AI alone | `registry.add_cycle(Cycle("<id>", [Step("<name>", "attended"), Step("<name>", "autonomous")]))` in `%(name)s/src/%(module)s/__init__.py` (`from ops_core.ext.api import Cycle, Step`) |
 | something to happen after an event | `registry.on("work.finished", callback)`; the callback takes `(event, ctx, payload)` |
 | a line in the status view | `registry.add_status_section(section)`; `section` has `name` and `render(ctx)` returning lines |
