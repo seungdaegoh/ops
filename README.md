@@ -216,7 +216,23 @@ When multiple approved methods apply, dispatch each separately with `--plugin NA
 work checkpoints retain inputs, reasons and results. The host runs each returned job. For option 2 use separate contexts,
 input copies and output paths, never exposing Core output to the specialist. If isolation is unavailable, stop before dispatch.
 The CLI checks required submissions and blocks verification and completion while a dispatch is pending. It cannot inspect
-AI context isolation or verify the truth of evidence. Existing workflows without a dispatch retain their usual verification rules.
+AI context isolation or verify the truth of evidence.
+
+A role method is required where the work really goes through its procedure, and only for that round:
+
+| Needed before | Role of |
+|---|---|
+| the next `step verify` | `diagnose-work`, `solve-problem`, `improve-result` named by `next`; `retry-workflow` for a retried work; `improve-extension-skill` for a work with `--means` |
+| completion (`step end`, `work finish`, a completed plan item) | `finalize-work`, after the pass |
+| `step end` of a `--diagnose` conversation | `diagnose-work` |
+| `plan upsert` that makes an item or changes its title, criteria or dependencies | `plan` (in the work that is still open) |
+
+A plugin that is only installed requires nothing else, and without a plugin nothing changes.
+
+Each job gets its own `output_dir` under `.ops-roles/`, and the digest of an input file is fixed at dispatch: a changed input
+is refused at collection. `work status WORK_ID` shows a pending role. `step collect --partial` keeps the one side of option 2
+that returned, `step cancel WORK_ID DISPATCH_ID --reason ...` gives a role up (it does not count as done), and plugin code
+that was already started runs again only with `--repeat-code`.
 
 For optional calculations, declare a module and include `role` in `points`. Register a bounded, repeat-safe function:
 
@@ -296,7 +312,14 @@ Without a log for the project the wall-clock rules stay.
 
 In `talk`, describe the expertise you want to reuse. For example, “Create an extension that finds and fixes table errors in my weekly reports.”
 
-You can ask `create-extension` for help today. Automatic generation of a complete role-based skill set from this request is planned. For this example, Ops would prepare a diagnosis skill and a repair skill, each with its own entry file and any supporting instructions. You would review the proposed behavior and permissions before approving installation.
+Ops picks the roles the request needs (here diagnosis and repair), drafts the plugin with `plugin draft`, writes each role's
+`SKILL.md`, checks it with `plugin inspect`, and shows you what it will do and which files and code it has. It is registered only
+after you approve that exact version. Existing files are never overwritten.
+
+`plugin inspect` checks each role `SKILL.md`: `name` and `description`, a `##` section about the input, the options (not for
+`verify`), the method, the result and failure handling, no `TODO:` left, and that the supporting files it names exist inside
+the role folder. A plugin with `"skill_format": 1` (every drafted one) is refused on a problem; an older plugin gets `warnings`
+and keeps working. What the method says is for you to judge.
 
 ## Plugin or stack
 

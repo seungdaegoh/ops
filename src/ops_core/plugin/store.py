@@ -25,10 +25,11 @@ from ops_core.ext import roles
 from ops_core.ext.api import API_VERSION
 from ops_core.ext.registry import STAGE_POINTS, Registry
 from ops_core.ext.stacks import StackStore, _name, _skill_name, _version_key
+from ops_core.plugin import skill_check
 from ops_core.plan import owner as plan_owner_mod
 
 DECLARATION = "plugin.json"
-_KEYS = {"name", "version", "api_version", "module", "code", "skills", "steps", "points", "plan_source", "requires"}
+_KEYS = {"name", "version", "api_version", "module", "code", "skills", "steps", "points", "plan_source", "requires", "skill_format"}
 
 
 class Refused(ValueError):
@@ -130,6 +131,14 @@ def inspect_plugin(ctx, source):
         chosen = Path(str(plan_source))
         if chosen.is_absolute() or ".." in chosen.parts or not chosen.name:
             raise ValueError("plan_source must be a path below the workspace root")
+    strict = data.get("skill_format")
+    if strict not in (None, skill_check.FORMAT):
+        raise ValueError("%s: skill_format is %d" % (path, skill_check.FORMAT))
+    problems = [row for role, relative in sorted(declared.items())
+                for row in skill_check.check(role, _below(source, relative), "role" in points)]
+    if strict and problems:
+        raise ValueError("the role skills are incomplete: %s" % "; ".join(
+            "%s: %s (%s)" % (row["file"], row["problem"], row["fix"]) for row in problems))
     found = {path}
     for folder in code + skill_folders:
         found.update([folder] if folder.is_file() else _files(folder))
@@ -139,7 +148,7 @@ def inspect_plugin(ctx, source):
     return {"name": _name(data.get("name") or source.name), "version": data.get("version"), "source": str(source),
             "module": module and {"name": module["name"], "path": module["path"]}, "skills": skills, "steps": steps, "points": points,
             "plan_source": plan_source, "files": sorted(item.relative_to(source).as_posix() for item in found),
-            "sha256": digest.hexdigest()}
+            "sha256": digest.hexdigest(), "warnings": problems}
 
 
 def _run_register(summary, registry):

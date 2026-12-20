@@ -25,6 +25,7 @@ For a stack:
 2. Shape it, or one that exists, by its skill `extend-<folder>`, then `stack sync`. Before adding anything beyond a rule, settle with the user, and record in `<folder>/DESIGN.md`: the problem (a concrete case), the success measure with its target value, the baseline taken without the extension, whether each part is a constraint, a procedure or a tool (code that gives the AI information it would not otherwise have), what is tied to this workspace, and when the measure is taken again. An answer the user cannot give is recorded as open, not invented.
 
 For a plugin:
+0. Derive only the roles the request needs: finding a cause is `diagnose`; finding and fixing is `diagnose` and `solve`; do not add others. Look at `plugin list` first. For a plugin of skills only, start with `plugin draft <folder> --role <role> [--role <role>]`: it writes `plugin.json` and one `SKILL.md` per role, registers nothing and overwrites nothing. When it refuses (the folder exists, or another plugin already brings a role), tell the user and edit the existing one or agree another way. Replace every `TODO:` line, then continue at step 2.
 1. Write the folder: `plugin.json`, an optional Python module for handlers (declare `role` for calculations requested via `--use-code`), and a `SKILL.md` for each role it brings. To add to a plugin that exists, edit its folder; it is then broken and its steps cannot be completed until step 3, so do not start while a work of those steps is open.
 
    ```json
@@ -43,7 +44,7 @@ For a plugin:
    Map each role to one folder with one entry SKILL.md. List supporting files by relative path, conditions and order. Gather one role result with evidence. When available, see the workspace guide PLUGIN_ROLE_SKILL_SPEC.md.
    For roles other than `verify`, write selection guidance in the SKILL. Choose 1 for a specialist result alone or 2 when an independent Core view adds value. Explain the choice using the current input. For a skill-only plugin omit `module`, `code`, `points` and `plan_source`.
    Keep a handler short and able to fail: a check that cannot judge returns `fail` or `need_agent`, never `pass`.
-2. `plugin inspect <folder>`. Tell the user in plain words when it takes part, what it checks or changes, its files, and ask for approval of exactly that.
+2. `plugin inspect <folder>` and fix every row of `warnings` (a drafted plugin is refused until they are fixed). Tell the user in plain words when it takes part, what it checks or changes, its files, and ask for approval of exactly that.
 3. `plugin add <folder> --approve <sha256>` (`--approve-plan` only when the user agreed to that), then `plugin list`: it must be `active`.
 4. Tell the user in one line that it is joined; from the next work of those steps Core hands over its skills and runs its handlers by itself.
 

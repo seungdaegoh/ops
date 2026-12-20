@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ops_core.ext import scaffold
 from ops_core.ext.stacks import StackStore, inspect_stack
+from ops_core.plugin import draft as plugin_draft
 from ops_core.plugin.store import PluginStore, Refused, inspect_plugin
 from ops_core.plan import PlanStore
 from ops_core.plan.order import readiness
@@ -47,6 +48,11 @@ def add_arguments(top):
     p.add_argument("source")
     p.add_argument("--approve", metavar="SHA256", required=True, help="the digest the user reviewed (see inspect)")
     p.add_argument("--approve-plan", action="store_true", help="hand the plan file to the plugin as it declares")
+    p = plugin.add_parser("draft", help="write the files of a new skill-only plugin; registers nothing, overwrites nothing")
+    p.add_argument("folder")
+    p.add_argument("--role", action="append", required=True, help="a role the request needs; repeat for more")
+    p.add_argument("--step", action="append", help="a step it takes part in (default: work)")
+    p.add_argument("--name")
     plugin.add_parser("list", help="plugins and whether they are active or broken")
     p = plugin.add_parser("remove", help="remove a plugin; only when the user asks")
     p.add_argument("name")
@@ -205,6 +211,8 @@ def _plugin(ctx, args):
     store = PluginStore(ctx)
     if args.plugin_cmd == "inspect":
         _print(dict(inspect_plugin(ctx, args.source), current_plan=read_plan(ctx.root)))
+    elif args.plugin_cmd == "draft":
+        _print(plugin_draft.draft(ctx, args.folder, args.role, steps=args.step or ["work"], name=args.name))
     elif args.plugin_cmd == "add":
         _print(dict(store.add(args.source, args.approve, approve_plan=args.approve_plan), plan=read_plan(ctx.root)))
     elif args.plugin_cmd == "list":
