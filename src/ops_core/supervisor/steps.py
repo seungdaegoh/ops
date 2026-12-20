@@ -16,9 +16,9 @@ from ops_core.ledger import user_time
 from ops_core.plan import PlanStore, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
-from ops_core.supervisor import completion, rounds
+from ops_core.supervisor import completion, means as means_files, rounds
 from ops_core.supervisor.service import begin_step, finish_step
-from ops_core.supervisor.skills import check_methods, required_skills, required_text, with_methods
+from ops_core.supervisor.skills import check_methods, delivered, with_methods
 from ops_core.work import record
 
 
@@ -32,7 +32,7 @@ def _say(result):
     return list(result.out)
 
 
-def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None, diagnose=None):
+def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None, diagnose=None, means=None):
     """Declared? -> the time rule of its kind -> a work record (an open twin is reused). Prints one JSON object.
 
     `retry_of` names a finished work that is tried again: it gets a new work linked to it, with the reason and the attempt
@@ -50,11 +50,19 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         return 1
     store = _store(ctx, registry)
     tasks = list(tasks or [])
+    about_step = step          # whose plugins bring the methods: the step itself, or that of the work asked about
     try:
+        if means:
+            if kind == "attended":
+                raise ValueError("--means is for a step that makes a result")
+            if not means_files.files_of(ctx.root, means, rounds.protected_paths(ctx, registry)):
+                raise ValueError("means contains no files")
         if diagnose:
             _problem_step(ctx, registry, store, step, kind, diagnose)
+        if kind == "attended" and diagnose is not None:
+            about_step = store.load(diagnose)["entrypoint"] if diagnose else "work"
         if diagnose is not None or kind != "attended":
-            check_methods(registry)
+            check_methods(registry, about_step)
     except (ValueError, record.RecordError) as exc:
         print("ops: not started. %s" % exc, file=sys.stderr)
         return 1
@@ -98,6 +106,13 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
     if work_id and retry:
         state = store.load(work_id)
         out.update(retry_of=state["retry_of"], attempt_no=state["attempt_no"])
+    if work_id and means:
+        events = store.read_events(work_id)
+        if rounds.verdicts(events) and rounds.declared_means(events) != list(means):
+            out["messages"].append("%s already has checked rounds: its means stay as they were declared" % work_id)
+        else:
+            store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now),
+                                   "note": "means declared", "refs": [], "means_paths": list(means)})
     out.update(started=True, work_id=work_id, reused=bool(reused))
     if wants_target and work_id:
         out.update(_make_target(ctx, store, work_id, items, reused))
@@ -110,23 +125,61 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
                 out["messages"].append("%s already has checked rounds: it goes on as it began, without --diagnose" % work_id)
             else:
                 events.append(_mark_problem(ctx, store, work_id, diagnose))
-        out.update(round=rounds.current_round(events), next=with_methods(registry, rounds.next_step(events)))
+        out.update(round=rounds.current_round(events), next=with_methods(registry, step, rounds.next_step(events)))
     elif work_id and diagnose is not None:      # only the cause is asked for: nothing is changed, so there is no round
         _mark_problem(ctx, store, work_id, diagnose)
-        out["next"] = with_methods(registry, {"procedure": "diagnose-work", "then": ["answer"], "about": diagnose or None})
-    only = "diagnose-work" if kind == "attended" and diagnose is not None else None
-    required = required_skills(registry, only)
-    if required:        # delivered with every step, and the delivery is kept in the work record
-        out["required_extension_skills"] = [{key: item[key] for key in ("stack", "name", "path")} for item in required]
-        if work_id:
-            names = ", ".join("%s/%s" % (item["stack"], item["name"]) for item in required)
-            store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": "required extension skills: %s" % names,
-                                   "refs": [item["path"] for item in required]})
-        sys.stderr.write(required_text(registry, only))
+        out["next"] = with_methods(registry, about_step, {"procedure": "diagnose-work", "then": ["answer"], "about": diagnose or None})
+    only = "diagnose" if kind == "attended" and diagnose is not None else None
+    try:
+        plugins = delivered(registry, about_step, only)
+        answers = [] if only else rounds.run_begin(ctx, registry, _begin_request(ctx, store, step, work_id, tasks, out))
+    except (OSError, ValueError) as exc:
+        if kind == "attended" and only is None and rounds.broken_reasons(registry, step):      # talking is how it gets settled
+            plugins, answers = [], []
+        else:
+            return _not_started(ctx, registry, store, step, work_id, reused, exc)
+    for row in plugins:
+        row.update(next((item for item in answers if item["plugin"] == row["name"]), {}))
+        row.pop("plugin", None)
+    if plugins:         # handed over with every start, and the delivery is kept in the work record
+        out["plugins"] = plugins
+        rows = [(plugin["name"], skill) for plugin in plugins for skill in plugin["skills"]]
+        if work_id and rows:
+            note = ", ".join("%s/%s %s" % (name, skill["role"], skill["sha256"]) for name, skill in rows)
+            store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": "plugin skills: %s" % note,
+                                   "refs": [skill["path"] for _, skill in rows]})
+    for reason in rounds.broken_reasons(registry, step):
+        out["messages"].append("%s; show the user" % reason)
     if work_id is None:
         out["messages"].append("work not recorded: the entrypoint %r is excluded by policy" % step)
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
+
+
+def _begin_request(ctx, store, step, work_id, tasks, out):
+    """What a `begin` check is told: the work that starts and the checked rounds of earlier works on the same items."""
+    items = _items_of(ctx, tasks)
+    previous = []
+    for state in sorted(store.all_states(), key=lambda s: (s["started_at"], s["work_id"])):
+        if tasks and set(state["task_ids"]) & set(tasks) or state["work_id"] == work_id:
+            previous += [{key: event.get(key) for key in ("round", "criteria", "verdict", "plugins")}
+                         for event in rounds.verdicts(store.read_events(state["work_id"]))]
+    by_id = {item["id"]: item for item in items}
+    return {"api_version": 1, "point": "begin", "step": step, "work_id": work_id,
+            "tasks": [{"id": task, "acceptance": (by_id.get(task) or {}).get("acceptance")} for task in tasks],
+            "target": out.get("target"), "artifacts": [], "round": out.get("round", 1), "previous": previous}
+
+
+def _not_started(ctx, registry, store, step, work_id, reused, exc):
+    """A begin check or a skill could not do its part: the new work is closed again with its time. An open work stays open."""
+    if not reused:
+        with contextlib.redirect_stdout(io.StringIO()):
+            if work_id:
+                end(ctx, registry, step, outcome="abandoned", note="not started: %s" % exc, work_id=work_id)
+            else:
+                _say(finish_step(ctx, registry, step))
+    print("ops: not started. %s" % exc, file=sys.stderr)
+    return 1
 
 
 def _problem_step(ctx, registry, store, step, kind, about):
@@ -218,8 +271,11 @@ def _unaccounted(store, step):
             and not record._is_accounted(store, s["work_id"])]
 
 
-def end(ctx, registry, step, outcome="completed", reports=(), note=None, work_id=None):
+def end(ctx, registry, step, outcome="completed", reports=(), note=None, work_id=None, applied=(), not_needed=()):
     """Finish and account the work of this step, then stop (attended) or seal (autonomous) its time. Prints one JSON object.
+
+    `applied` and `not_needed` are optional notes ("<plugin>/<role>: why") on the plugin skills; they are kept in the record
+    and never decide whether the step may end.
 
     If accounting fails the time is still closed and the exit code is 1; running `step end` again repeats only the accounting."""
     settings = user_time.deep_settings(ctx)
@@ -250,6 +306,10 @@ def end(ctx, registry, step, outcome="completed", reports=(), note=None, work_id
         if refused:
             print("ops: not ended. %s" % refused, file=sys.stderr)
             return 1
+    used = [{"result": result, "note": text} for result, texts in (("applied", applied), ("not_needed", not_needed)) for text in texts or ()]
+    if used and targets and targets[0]["status"] in record.OPEN_STATUSES:
+        store.append(targets[0]["work_id"], {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": "plugin skills used",
+                                             "refs": [], "skill_use": used})
     out = {"step": step, "kind": kind, "work_id": None, "accounted": None, "messages": []}
     code, retried = 0, False
     at = ctx.now

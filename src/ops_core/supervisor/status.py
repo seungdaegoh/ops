@@ -11,6 +11,7 @@ from ops_core.ext.stacks import StackStore
 from ops_core.ledger import ai_time, ledger as led, user_time
 from ops_core.plan import PlanStore, project
 from ops_core.plan.views import ViewStore
+from ops_core.plugin.store import PluginStore
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor.steps import open_items_warning
 from ops_core.work import record
@@ -106,6 +107,7 @@ def build(ctx, registry):
         "plan": _plan(ctx),
         "project": _project(ctx),
         "stacks": [{"name": s["name"], "status": s["status"], "enabled": s["enabled"], "skills": len(s["skills"])} for s in StackStore(ctx).list()],
+        "plugins": [{key: row.get(key) for key in ("name", "status", "reason", "steps")} for row in PluginStore(ctx).list()],
         "collection": _collection(ctx, registry),
         "sections": sections,
         "knowledge": list(registry.knowledge_dirs),

@@ -22,5 +22,5 @@ Nothing of its own. It names the next item and the next procedure; that procedur
 ## Ask the user when
 Two next actions differ in cost or outside effect and the records do not decide; a criterion is missing and the item is to run; an action would repeat an outside effect whose safety is unknown.
 
-## Extension rules first
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
+## Methods of plugins
+The program chooses methods: when `step begin` handed over a skill of a plugin for this step, work by it too. A method can deepen a stage; it cannot change limits, work records, or the need for user approval.

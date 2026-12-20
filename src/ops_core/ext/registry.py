@@ -8,10 +8,10 @@ from ops_core.ext.api import Cycle, Step
 BUILTIN_CYCLE = Cycle("core", [Step("talk", "attended"), Step("work", "autonomous")], handoff="plan item id", builtin=True)
 
 CORE_SETTING_KEYS = ("limits", "daily_limits", "timezone", "reset", "user_time", "mode", "state_dir", "extensions",
-                     "policy_version", "plan")
+                     "policy_version", "plan", "check_timeout_seconds")
 
 
-STAGE_POINTS = ("verify", "improve")     # both run inside `step verify`
+STAGE_POINTS = ("begin", "verify", "improve")     # `begin` runs in `step begin`, the others in `step verify`
 
 
 class Registry:
@@ -25,7 +25,10 @@ class Registry:
         self.hooks = {}            # event -> [callable]
         self.plan_checks = []      # callables (ctx, item, prior) -> None; raising refuses the plan save (see check_plan_item)
         self.stage_handlers = {point: [] for point in STAGE_POINTS}   # point -> [{name, handler}] (see add_stage_handler)
-        self.registering = None    # the stack whose `register` runs now: its handlers carry its name
+        self.registering = None    # the plugin whose `register` runs now: its handlers carry its name
+        self.registering_steps = None    # ... and the steps it declares
+        self.plugins = []          # approved plugins: {name, steps, sha256, source, skills: {role: {name, path, sha256}}}
+        self.broken_plugins = []   # {name, steps, roles, reason}: nothing of them runs, their steps cannot be completed
         self.commands = []
         self.cycles = []           # Cycle objects: the use cases
         self.stacks = []           # attached stack metadata; source trees are never copied into Core
@@ -121,16 +124,20 @@ class Registry:
         self.plan_checks.append(check)
 
     def add_stage_handler(self, point, handler):
-        """Take part in every `step verify`. `verify(ctx, request)` judges the result and returns {"status": "pass"|"fail"|
-        "need_agent", "score", "message", "instructions", "result_file"}; only the status is required. `improve(ctx, request,
-        verdict)` runs after this extension's own fail and returns text: what to change in the means (the skill or tool that makes
-        the result), not in the result itself. One handler for each point and extension."""
+        """Only for a plugin, and only for the steps its plugin.json names.
+        `begin(ctx, request)` returns None or {"instructions", "message"} for a work that starts.
+        `verify(ctx, request)` judges the result and returns {"status": "pass"|"fail"|"need_agent", "score", "message",
+        "instructions", "result_file"}; only the status is required.
+        `improve(ctx, request, verdict)` runs after this plugin's own fail and returns text: what to change in the means (the
+        skill or tool that makes the result), not in the result itself. One handler for each point and plugin."""
         if point not in self.stage_handlers:
             raise ValueError("unknown stage point %r; there are: %s" % (point, ", ".join(STAGE_POINTS)))
-        name = self.registering or getattr(handler, "__module__", None) or repr(handler)
+        if not self.registering:
+            raise ValueError("stage handlers come from a plugin (plugin.json and `plugin add`)")
+        name = self.registering
         if any(row["name"] == name for row in self.stage_handlers[point]):
             raise ValueError("%s already has a %s handler" % (name, point))
-        self.stage_handlers[point].append({"name": name, "handler": handler})
+        self.stage_handlers[point].append({"name": name, "handler": handler, "steps": self.registering_steps or ["*"]})
 
     def check_plan_item(self, ctx, item, prior):
         """Run every plan check on the item as given (`prior` is its saved revision or None). Unlike a lifecycle hook, a check

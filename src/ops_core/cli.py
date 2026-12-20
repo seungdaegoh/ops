@@ -16,6 +16,7 @@ from ops_core.ledger import ledger as led
 from ops_core.ledger import usage as usage_mod
 from ops_core.ledger import user_time
 from ops_core.plan.owner import plan_owner
+from ops_core.plugin.store import PluginStore
 from ops_core.supervisor import commands as talk_commands
 from ops_core.supervisor import status as status_mod
 from ops_core.supervisor.service import prepare_gate
@@ -177,7 +178,7 @@ def _checkup(ctx, registry):
     if not registry.loaded:
         print("plug-ins:   none (core only)")
     # Code named in settings (`extensions`, `entry_points`) runs without an approval step. This is a fact to show, not a warning.
-    unapproved = [name for name, status, detail in registry.loaded if status == "ok" and not detail.startswith("stack ")]
+    unapproved = [name for name, status, detail in registry.loaded if status == "ok" and not detail.startswith(("stack ", "plugin "))]
     print("code loaded without approval: %d%s" % (len(unapproved), "  (%s)" % ", ".join(unapproved) if unapproved else ""))
     for c in registry.cycles:
         print("cycle:      %s  %s" % (c.id, " -> ".join("%s(%s)" % (st.name, st.kind) for st in c.steps)))
@@ -208,6 +209,11 @@ def main(argv=None, id_factory=None):
             StackStore(ctx).restore(registry)
         except (OSError, ValueError) as e:
             registry.warnings.append("attached stacks not restored: %s" % e)
+        try:
+            PluginStore(ctx).restore(registry)
+        except (OSError, ValueError, KeyError) as e:     # the registry itself is unreadable: nothing may be completed
+            registry.broken_plugins.append({"name": "plugins.json", "steps": ["*"], "roles": [], "reason": str(e)})
+            registry.warnings.append("plugins not restored: %s" % e)
         args = build_parser(registry).parse_args(argv)
         args.command = command
     except ConfigError as e:
@@ -246,7 +252,7 @@ def _print_limits(ctx):
 
 
 def _dispatch(ctx, registry, args, id_factory):
-    if args.group in ("stack", "skill", "plan", "step"):
+    if args.group in ("stack", "plugin", "skill", "plan", "step"):
         return talk_commands.run(ctx, registry, args)
     if args.group == "work":
         return work.run(ctx, registry, args, id_factory)

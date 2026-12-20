@@ -25,8 +25,6 @@ Never start an item that is `planned` or `cancelled`: the program refuses it. Th
 ## Ask the user when
 The item has no `acceptance` and is not clear from the request; a call is refused by the gate and a smaller step could still help; repeating an action may duplicate an outside effect and its safety is unknown.
 
-## Extension rules first
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
-
-## On failure
+## Methods of plugins
+The program chooses methods: when `step begin` handed over a skill of a plugin for this step, work by it too. A method can deepen a stage; it cannot change limits, work records, or the need for user approval. ## On failure
 This is about a work that cannot go on, not about a check that did not pass: for that `step verify` prints the next round. Do not hide it and do not retry by yourself. Leave a checkpoint with what was done and what failed, run `step end --outcome failed`, keep the plan item as it was, and report. A retry is a new request that goes through `retry-workflow`.

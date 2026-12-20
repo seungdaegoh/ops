@@ -4,25 +4,32 @@ The agent makes the result and judges the criteria; this code counts the rounds,
 records the verdict and names the next procedure, so the order does not depend on what the agent remembers. A round ends with
 one verdict. It fails once, whichever check was short, and `MAX_FAILS` failed rounds end the work.
 
-Exit codes: 0 passed, 1 not passed (do what `next` says), 2 usage error, 3 the rounds are used up (close the work as failed).
+Exit codes: 0 passed, 1 not passed (do what `next` says) or a plugin is broken, 2 usage error, 3 the rounds or the AI
+budget are used up (close the work as failed).
 """
 import contextlib
 import hashlib
 import json
 import sys
+import threading
 from pathlib import Path
 
 from ops_core.core.files import iter_files
-from ops_core.ledger import user_time
+from ops_core.ext.roles import applies
+from ops_core.ledger import gate, user_time
+from ops_core.ledger import ledger as led
 from ops_core.plan import PlanStore, project
 from ops_core.plan.owner import plan_owner
-from ops_core.supervisor.skills import check_methods, with_methods
+from ops_core.supervisor import means as means_files
+from ops_core.plugin.store import PluginStore
+from ops_core.supervisor.skills import broken_reasons, check_methods, with_methods
 from ops_core.work import record
 
 MAX_FAILS = 3
 CRITERIA = ("met", "unmet")
 CAUSES = ("clear", "unknown")
 STATUSES = ("pass", "fail", "need_agent")
+TIMEOUT_SECONDS = 600      # settings: check_timeout_seconds
 
 
 # ---------------------------------------------------------------- what the record says
@@ -99,13 +106,68 @@ def collect_artifacts(ctx, named, target):
     return [{"path": name, "sha256": sha256_of(rows[name])} for name in sorted(rows)], note
 
 
+# ---------------------------------------------------------------- the means: what the result is made with
+
+def protected_paths(ctx, registry):
+    """What may not be declared as a means: Core's records and plugin folders (e and the checks). A copy of a skill may."""
+    return [ctx.state_dir] + PluginStore(ctx).folders()      # a plugin folder holds e and the check itself
+
+
+def declared_means(events):
+    declarations = [event["means_paths"] for event in events if "means_paths" in event]
+    return declarations[-1] if declarations else None
+
+
+def score_of(event):
+    scores = [row["score"] for row in event.get("plugins", []) if row.get("score") is not None]
+    return sum(scores) / len(scores) if scores else None
+
+
+def best_round(events):
+    """The verify event with means whose result scored best: a pass before a fail, then the score, then the later one."""
+    scored = [(event["verdict"] == "pass", score_of(event), index, event) for index, event in enumerate(verdicts(events))
+              if event.get("means") and score_of(event) is not None]
+    return max(scored, key=lambda row: row[:3])[3] if scored else None
+
+
+def restore_means(ctx, registry, step, work_id=None, round_no=None):
+    """Put the means of one checked round back (default: the best scored one). Also for a finished work."""
+    store = record.Store(ctx, registry)
+    if work_id:
+        state = store.load(work_id)
+        if state["entrypoint"] != step:
+            raise ValueError("%s is a work of step %r" % (work_id, state["entrypoint"]))
+    else:
+        state = _open_work(store, step, None)
+    work_id = state["work_id"]
+    events = store.read_events(work_id)
+    if round_no is None:
+        chosen = best_round(events)
+        if chosen is None:
+            raise ValueError("no round of %s has a score and means; name one with --round" % work_id)
+    else:
+        found = [event for event in verdicts(events) if event.get("means") and event["round"] == round_no]
+        if not found:
+            raise ValueError("%s has no checked round %d with means" % (work_id, round_no))
+        chosen = found[-1]
+    done = means_files.restore(ctx.root, store.path(work_id), chosen["means"], declared_means(events), protected_paths(ctx, registry))
+    note = "means restored from round %d (%d file(s) written, %d removed)" % (chosen["round"], len(done["restored"]), len(done["removed"]))
+    store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": note, "refs": []})
+    print(json.dumps(dict(done, step=step, work_id=work_id, round=chosen["round"], score=score_of(chosen),
+                          message="the result is not made again yet: run execute-task if it is needed"), ensure_ascii=False, indent=2))
+    return 0
+
+
 # ---------------------------------------------------------------- the checks of the extensions
 
-def extension_versions(registry):
-    """[{name, sha256}] of the extensions whose check takes part now. A pass record is only good for the same ones."""
-    stacks = {stack["name"]: stack for stack in registry.stacks}
-    names = sorted({row["name"] for row in registry.stage_handlers["verify"]})
-    return [{"name": name, "sha256": (stacks.get(name) or {}).get("approved_code_sha256")} for name in names]
+def _for_step(registry, point, step):
+    return sorted((row for row in registry.stage_handlers[point] if applies(row["steps"], step)), key=lambda row: row["name"])
+
+
+def plugin_versions(registry, step):
+    """[{name, sha256}] of the plugins whose check takes part in this step. A pass record is only good for the same ones."""
+    versions = {plugin["name"]: plugin["sha256"] for plugin in registry.plugins}
+    return [{"name": row["name"], "sha256": versions.get(row["name"])} for row in _for_step(registry, "verify", step)]
 
 
 def _checked(answer):
@@ -121,10 +183,36 @@ def _checked(answer):
     return {key: answer[key] for key in ("status", "score", "message", "instructions", "result_file") if answer.get(key) is not None}
 
 
-def _call(handler, *args):
-    """Run extension code; what it prints must not end up inside the JSON answer of the command."""
+class CheckTimeout(Exception):
+    """Extension code did not come back in time; it is left running in a thread that ends with the process."""
+
+
+def timeout_of(ctx):
+    value = ctx.config.get("check_timeout_seconds", TIMEOUT_SECONDS)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise ValueError("check_timeout_seconds must be a positive number")
+    return value
+
+
+def _call(timeout, handler, *args):
+    """Run extension code with a time limit; what it prints must not end up inside the JSON answer of the command."""
+    box = {}
+
+    def run():
+        try:
+            box["answer"] = handler(*args)
+        except BaseException as exc:  # noqa: BLE001  also SystemExit: it must not end the command silently
+            box["error"] = exc if isinstance(exc, Exception) else RuntimeError("%s: %s" % (type(exc).__name__, exc))
+
     with contextlib.redirect_stdout(sys.stderr):
-        return handler(*args)
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(timeout)
+    if thread.is_alive():
+        raise CheckTimeout("did not finish within %g seconds" % timeout)
+    if "error" in box:
+        raise box["error"]
+    return box["answer"]
 
 
 def _result_hash(ctx, result):
@@ -133,16 +221,40 @@ def _result_hash(ctx, result):
     return sha256_of(path) if path and path.is_file() else None
 
 
+def run_begin(ctx, registry, request):
+    """[{plugin, message, instructions}] from the `begin` handlers of this step. ValueError when one does not do its part:
+    the step must then not start."""
+    limit, found = timeout_of(ctx), []
+    for row in _for_step(registry, "begin", request["step"]):
+        try:
+            answer = _call(limit, row["handler"], ctx, dict(request))
+            if answer is not None and not (isinstance(answer, dict) and all(
+                    isinstance(answer.get(key, ""), str) for key in ("message", "instructions"))):
+                raise ValueError("the answer must be an object with message and instructions as text")
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError("the begin check of plugin %s failed: %s: %s" % (row["name"], type(exc).__name__, exc)) from None
+        found.append(dict({key: answer[key] for key in ("message", "instructions") if answer and answer.get(key)}, plugin=row["name"]))
+    return found
+
+
+def budget_exhausted(ctx, registry):
+    """Whether a token or AI-hour limit is used up: then no further round is started."""
+    result = gate.evaluate(ctx, [1], ledger=led.write_ledger(ctx), registry=registry)
+    return any(item.startswith(("tokens", "hours")) for item in result.get("blocked_by", []))
+
+
 def run_checks(ctx, registry, request, last):
     """Every extension check, also after one that failed, so that all fixes are known at once. An error is a fail: a check that
     fails open is no check. `last` is the previous verify event: asking the agent again without a new result file is a fail,
     otherwise a round that is not counted could repeat for ever."""
-    waiting = {row["name"]: row for row in (last or {}).get("extensions", []) if row["status"] == "need_agent"}
-    results = []
-    for row in sorted(registry.stage_handlers["verify"], key=lambda item: item["name"]):
+    waiting = {row["plugin"]: row for row in (last or {}).get("plugins", []) if row["status"] == "need_agent"}
+    limit, results = timeout_of(ctx), []
+    for row in _for_step(registry, "verify", request["step"]):
         name = row["name"]
         try:
-            result = _checked(_call(row["handler"], ctx, dict(request)))
+            result = _checked(_call(limit, row["handler"], ctx, dict(request)))
+        except CheckTimeout as exc:
+            result = {"status": "fail", "message": "the check %s" % exc, "timed_out": True}
         except Exception as exc:  # noqa: BLE001
             result = {"status": "fail", "message": "the check stopped with an error: %s: %s" % (type(exc).__name__, exc)}
         if result["status"] == "need_agent":
@@ -152,11 +264,11 @@ def run_checks(ctx, registry, request, last):
                 result.update(status="fail", message="the review this check asked for was not delivered: %s"
                                                      % (result.get("result_file") or result.get("message") or "no result file"))
         if result["status"] == "fail":
-            for fix in registry.stage_handlers["improve"]:
+            for fix in _for_step(registry, "improve", request["step"]):
                 if fix["name"] != name:
                     continue
                 try:
-                    text = _call(fix["handler"], ctx, dict(request, point="improve"), dict(result))
+                    text = _call(limit, fix["handler"], ctx, dict(request, point="improve"), dict(result))
                     if text is not None and not isinstance(text, str):
                         raise ValueError("the answer must be text")
                 except Exception as exc:  # noqa: BLE001
@@ -164,7 +276,7 @@ def run_checks(ctx, registry, request, last):
                     result["message"] = "%s (no fix instructions: %s: %s)" % (result.get("message", ""), type(exc).__name__, exc)
                 if text:
                     result["instructions"] = "\n".join(part for part in (result.get("instructions"), text) if part)
-        results.append(dict(result, name=name))
+        results.append(dict(result, plugin=name))
     return results
 
 
@@ -185,7 +297,7 @@ def decide(verdict, criteria, cause, results, round_no, solving=False):
     if verdict == "need_agent":
         asking = [row for row in results if row["status"] == "need_agent"]
         return {"round": round_no, "procedure": "extension-review", "then": ["step verify"],
-                "extensions": [row["name"] for row in asking],
+                "plugins": [row["plugin"] for row in asking],
                 "result_files": [row["result_file"] for row in asking if row.get("result_file")]}
     if round_no >= MAX_FAILS:
         return {"round": round_no, "procedure": "finalize-work", "then": [], "outcome": "failed"}
@@ -225,34 +337,59 @@ def _open_work(store, step, work_id):
 
 def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None):
     """Check the result of the open work of `step`, record the verdict of this round, print it with the next step."""
-    if user_time.declared_kind(user_time.deep_settings(ctx), registry, step) != "autonomous":
-        raise ValueError("step %r is not a declared autonomous step; only those have rounds" % step)
+    kind = user_time.declared_kind(user_time.deep_settings(ctx), registry, step)
+    checked = plugin_versions(registry, step) or broken_reasons(registry, step)
+    if kind != "autonomous" and not (kind == "attended" and checked):
+        raise ValueError("step %r is not a declared autonomous step and no plugin checks it; only those have rounds" % step)
+    real_stdout = sys.stdout      # a check left running after a time limit must not print into the answer
     store = record.Store(ctx, registry)
     state = _open_work(store, step, work_id)
     work_id = state["work_id"]
     events = store.read_events(work_id)
     done, round_no, problem = verdicts(events), current_round(events), problem_of(events)
-    check_methods(registry)
     out = {"step": step, "work_id": work_id, "criteria": criteria, "verdict": None, "round": round_no}
-    if fail_count(events) >= MAX_FAILS:
-        out.update(verdict="fail", rounds_left=0, next=next_step(events), messages=["all %d rounds failed: close the work as failed" % MAX_FAILS])
+    broken = broken_reasons(registry, step)
+    if broken:                    # nothing runs and no round is counted: a gate that fails open is no gate
+        out.update(messages=broken + ["show the user; they approve it again (`plugin add`) or have it removed (`plugin remove`)"])
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 1
+    check_methods(registry, step)
+    if fail_count(events) >= MAX_FAILS or (done and done[-1]["next"].get("outcome") == "failed"):
+        out.update(verdict="fail", rounds_left=0, next=next_step(events), messages=["the rounds are used up: close the work as failed"])
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 3
     tasks, items = _tasks(ctx, state["task_ids"])
     target = project.target_for(ctx, items)
+    names = declared_means(events)
+    means_record = (means_files.snapshot(ctx.root, store.path(work_id), names, round_no, protected_paths(ctx, registry))
+                    if names else None)
+    last_fail = next((e for e in reversed(done) if e["verdict"] == "fail" and e.get("means")), None)
+    means_changed = (means_record["sha256"] != last_fail["means"]["sha256"]) if means_record and last_fail else None
     files, note = collect_artifacts(ctx, artifacts, target)
     request = {"api_version": 1, "point": "verify", "step": step, "work_id": work_id, "tasks": tasks, "target": str(target),
                "artifacts": files, "criteria": criteria, "round": round_no, "problem": problem,
-               "previous": [{key: e.get(key) for key in ("round", "criteria", "verdict", "extensions")} for e in done]}
+               "previous": [{key: e.get(key) for key in ("round", "criteria", "verdict", "plugins")} for e in done]}
     results = run_checks(ctx, registry, request, done[-1] if done else None)
+    if any(row.pop("timed_out", False) for row in results):      # that thread may still print: keep it out of the answer
+        sys.stdout = sys.stderr
     verdict = judge(criteria, results)
     following = decide(verdict, criteria, cause, results, round_no, solving=problem is not None)
-    versions = {row["name"]: row["sha256"] for row in extension_versions(registry)}
+    exhausted = verdict != "pass" and budget_exhausted(ctx, registry)
+    if exhausted:                 # rounds may be left, but there is no budget to use them
+        following = {"round": round_no, "procedure": "finalize-work", "then": [], "outcome": "failed"}
+    versions = {row["name"]: row["sha256"] for row in plugin_versions(registry, step)}
     event = {"event_type": "verify", "at": record.iso(ctx.now), "round": round_no, "criteria": criteria, "cause": cause, "verdict": verdict,
-             "next": following, "artifacts": files, "extensions": [dict(row, sha256=versions[row["name"]]) for row in results]}
+             "next": following, "means": means_record, "means_changed": means_changed, "artifacts": files,
+             "plugins": [dict(row, name=row["plugin"], sha256=versions[row["plugin"]]) for row in results]}
     if store.append(work_id, event, guard=lambda st: st["status"] == "running" and st["event_count"] == len(events)) is None:
         raise ValueError("%s changed while it was checked; run the check again" % work_id)
-    out.update(verdict=verdict, rounds_left=MAX_FAILS - fail_count(events) - (verdict == "fail"), next=with_methods(registry, following), results=results,
-               artifacts=len(files), messages=[note] if note else [])
-    print(json.dumps(out, ensure_ascii=False, indent=2))
-    return 0 if verdict == "pass" else 1
+    messages = [note] if note else []
+    if means_changed is False:
+        messages.append("the means did not change since the last failed round: change how the result is made, not only the result")
+    if exhausted:
+        messages.append("the AI budget is used up: close the work as failed")
+    left = 0 if exhausted else MAX_FAILS - fail_count(events) - (verdict == "fail")
+    out.update(verdict=verdict, rounds_left=left, next=with_methods(registry, step, following),
+               results=results, artifacts=len(files), means_changed=means_changed, messages=messages)
+    print(json.dumps(out, ensure_ascii=False, indent=2), file=real_stdout)
+    return 3 if exhausted else 0 if verdict == "pass" else 1

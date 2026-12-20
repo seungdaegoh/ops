@@ -1,23 +1,28 @@
 # Internal procedure: improve-extension-skill
 
-Improve a skill of an attached stack, only as far as the user asked.
+Improve a skill of a plugin or an attached stack, only as far as the user asked. This procedure prepares; the change is then made and checked as a work of its own.
 
 ## Input
-The user's request naming a skill (or a problem a skill caused) and the attached stack that owns it.
+The user's request naming a skill (or a problem a skill caused) and the plugin or stack that owns it.
 
 ## Records to read
-`skill list`, `skill show <name>`; `stack list` (is the code enabled, who owns the plan); the stack's own contribution rules.
+`skill list`, `skill show <name>`; `plugin list`, `stack list`; the owner's own contribution rules.
 
 ## Records to write
-Changes to that skill's files inside the stack, within the asked scope; nothing in Core.
+A plan item whose `acceptance` is the completion criteria; a copy of the skill in the work folder. The original is changed only at the end, with the user's consent.
 
 ## Commands
-`skill show` the skill; propose the change as a small diff; apply it only after the user agrees; `stack sync` afterwards (changed code is disabled until approved again; skill text is not code).
+Something new that Core must run (a check, a step at the start, a method for a procedure) is not a change of skill text: follow `create-extension`.
+
+1. Settle the completion criteria and the test input. When one is missing, ask the user and stop.
+2. When the user dictated the exact change, the skill file is the target: show the difference, apply it after they agree, and check it as below without a copy.
+3. Otherwise copy the skill into the work folder; the copy is the means. Never use the original of a plugin as the means.
+4. Save the plan item with `plan upsert`, then `step begin work --task <id> --means <copy>` and follow `next`. Round 1 makes the test result with the unchanged copy and runs `step verify`; from round 2 the copy is changed and the result made again.
+5. Passed: show the difference to the original, apply it only after the user agrees; then a plugin is approved again (`plugin inspect`, `plugin add`) and a stack is synced (`stack sync`).
+6. Failed after the last round: leave the original as it is and report the copy and the score of each round. `step restore-means work` brings back the copy of the best round.
 
 ## Ask the user when
-Always before editing: show what changes and where. Also when the change would alter limits, records or approvals, which a skill cannot override.
+A criterion or a test input is missing, always before editing the original, and when the change would alter limits, records or approvals, which a skill cannot override.
 
-## Extension rules first
-An extension that brings the role `prepare` has its SKILL printed after this text. Work by both: that SKILL is the method, how this is done in its field; this text is the frame, what is read and recorded, the limits, and when the user is asked. The program chose it; do not look for another one. Only when nothing is printed after this text, go on here.
-
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. The stack's own rules for changing its skills win.
+## Methods of plugins
+The program chooses methods: `step begin` hands over the skills of this step's plugins and `next.skills` names the one for this procedure (role `prepare`); read it and work by both. That skill is the method, how this is done in its field; this text is the frame. A method can deepen a stage; it cannot change limits, work records, or the need for user approval. The owner's own rules for changing its skills win.

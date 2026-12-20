@@ -1,26 +1,51 @@
 # Internal procedure: create-extension
 
-Make a new extension of the user's own in the workspace and attach it. Use it when the user wants to grow Core and has no library to attach.
+Make an extension of the user's own, or add something new to one, and join it to Core's workflow. Use it when the user asks to create or extend an extension (skill) and has no folder to attach. The user says only what they want: you run every command here yourself and never ask them to type one.
 
 ## Input
-The user's request to create an extension, and the folder name when they give one.
+What the user wants done differently and when it happens, and the folder name when they give one.
 
 ## Records to read
-`stack list`; `skill list`.
+`stack list`; `plugin list`; `skill list`; the files of the extension being extended.
 
 ## Records to write
-Only through `stack create` and `stack approve`: a new folder in the workspace (`stack.json`, `README.md`, `RULES.md`, one skill, one small module) and its entry in the local stack list. It never overwrites a folder and never takes the plan file.
+`stack create` writes only a new folder in the workspace (`stack.json`, `README.md`, `RULES.md`, one skill; no code) and its entry in the local stack list; it never overwrites a folder and never takes the plan file. A plugin is written by you in a folder of its own, only as far as the user agreed, and takes part only after `plugin add` with the approved digest.
 
 ## Commands
-1. Ask the user: "The default folder is `ops-extension`. Create it there, or what folder name do you want?" Use the user's language.
-2. With an answer: `stack create <folder>`. Without a usable answer: `stack create`, which waits 15 seconds and then uses `ops-extension`. Run it without typing anything into it: the new code stays off.
-3. Verify with `stack list` and `skill list`. Tell the user what was created, show the files under `src/` and the `code_sha256` from the result, and ask whether to run that code. Only after they agree: `stack approve <folder> --sha <code_sha256>`, then check `status`.
-4. To shape it, read the new skill `extend-<folder>` and follow it. Before adding anything beyond a rule, settle with the user, and record in `<folder>/DESIGN.md`: the problem (a concrete case), the success measure with its target value, the baseline taken without the extension, whether each part is a constraint, a procedure or a tool (code that gives the AI information it would not otherwise have), what is tied to this workspace, and when the measure is taken again. An answer the user cannot give is recorded as open, not invented.
+Choose the smallest part that does what was asked. A concrete need comes first: when it is missing, ask one question and stop.
+
+| The user wants | Make | Where it joins |
+|---|---|---|
+| a working rule, knowledge, or a procedure to follow when it fits | a file or skill in a stack | read when the request fits |
+| their own way of doing one of Core's procedures | a plugin with a skill for that role | handed over by `step begin` |
+| a check every result must pass, or a step at the start of a work | a plugin with a handler | run by `step begin` or `step verify` |
+
+For a stack:
+1. A new one: ask "The default folder is `ops-extension`. Create it there, or what folder name do you want?" in the user's language, then `stack create <folder>` (without a usable answer `stack create` waits 15 seconds and uses `ops-extension`). Verify with `stack list` and `skill list`.
+2. Shape it, or one that exists, by its skill `extend-<folder>`, then `stack sync`. Before adding anything beyond a rule, settle with the user, and record in `<folder>/DESIGN.md`: the problem (a concrete case), the success measure with its target value, the baseline taken without the extension, whether each part is a constraint, a procedure or a tool (code that gives the AI information it would not otherwise have), what is tied to this workspace, and when the measure is taken again. An answer the user cannot give is recorded as open, not invented.
+
+For a plugin:
+1. Write the folder: `plugin.json`, one Python module, and a `SKILL.md` for each role it brings. To add to a plugin that exists, edit its folder; it is then broken and its steps cannot be completed until step 3, so do not start while a work of those steps is open.
+
+   ```json
+   {"name": "quality", "version": "0.1.0", "api_version": 1,
+    "module": {"name": "ext_quality", "path": "src"}, "code": ["src"],
+    "skills": {"improve": "skills/improve-report"},
+    "steps": ["work"], "points": ["verify"]}
+   ```
+
+   `steps` names the steps it takes part in (`["*"]` is every step). `skills` maps a role to a skill folder: `plan` (request-intake, plan, review-plan), `prepare` (improve-extension-skill), `diagnose`, `solve`, `improve` (improve-result), `report` (finalize-work), `retry`, `verify` (the review a check asks for). `points` names the handlers the module registers in `register(registry)` with `registry.add_stage_handler(point, handler)`:
+   - `begin(ctx, request)` returns None or `{"message", "instructions"}`; an error stops the start.
+   - `verify(ctx, request)` returns `{"status": "pass"|"fail"|"need_agent", "score", "message", "instructions", "result_file"}`; only `status` is required. `request` has `step`, `work_id`, `tasks`, `target`, `artifacts` (rows with `path`), `criteria`, `round`, `previous`.
+   - `improve(ctx, request, verdict)` returns text after its own fail: what to change in the means that made the result.
+
+   Keep a handler short and able to fail: a check that cannot judge returns `fail` or `need_agent`, never `pass`.
+2. `plugin inspect <folder>`. Tell the user in plain words when it takes part, what it checks or changes, its files, and ask for approval of exactly that.
+3. `plugin add <folder> --approve <sha256>` (`--approve-plan` only when the user agreed to that), then `plugin list`: it must be `active`.
+4. Tell the user in one line that it is joined; from the next work of those steps Core hands over its skills and runs its handlers by itself.
 
 ## Ask the user when
-The folder name, and before running any code. Never answer the approval question yourself or approve code the user has not agreed to.
+The need is unclear, the folder name of a new stack, and before running any code. Never answer the approval question yourself or approve code the user has not agreed to.
 
-## Extension rules first
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
-
-Keep every attached skill internal; the only tool-facing Ops pointer remains `talk`.
+## Methods of plugins
+The program chooses methods: when `step begin` handed over a skill of a plugin for this step, work by it too. A method can deepen a stage; it cannot change limits, work records, or the need for user approval.

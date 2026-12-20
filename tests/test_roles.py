@@ -2,23 +2,19 @@
 import json
 import unittest
 
+from tests.helpers import make_plugin
 from tests.test_rounds import CommandCase
 
 ALL = ("plan", "retry", "prepare", "diagnose", "solve", "improve", "report", "verify")
 
 
 class RoleCase(CommandCase):
-    def stack(self, name, roles, attach=0, change=None):
-        folder = self.root / name
-        for role in roles:
-            path = folder / "skills" / ("%s-%s" % (role, name)) / "SKILL.md"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("---\nname: %s-%s\ndescription: d\n---\nMETHOD %s of %s\n" % (role, name, role, name), encoding="utf-8")
-        data = {"name": name, "api_version": 1, "kind": "extension", "sources": [{"path": ".", "skills": ["skills"]}],
-                "roles": {role: "skills/%s-%s" % (role, name) for role in roles}}
-        (folder / "stack.json").write_text(json.dumps(dict(data, **(change or {}))), encoding="utf-8")
-        result = self.cli("stack", "attach", str(folder))
-        self.assertEqual(result.returncode, attach, result.stderr)
+    def plugin(self, name, roles, add=0, steps=("*",), change=None):
+        folder = make_plugin(self.root / name, name, roles=roles, **dict({"steps": steps}, **(change or {})))
+        inspected = self.cli("plugin", "inspect", str(folder))
+        sha = json.loads(inspected.stdout)["sha256"] if inspected.returncode == 0 else "0"
+        result = self.cli("plugin", "add", str(folder), "--approve", sha)
+        self.assertEqual(result.returncode, add, result.stderr)
         return result
 
     def solve(self, task="T-1", about=None, code=0):
@@ -26,12 +22,12 @@ class RoleCase(CommandCase):
         return self.ok("step", "begin", "work", "--task", task, "--diagnose", *([about] if about else []), code=code)
 
     def names(self, following):
-        return {key: ["%s:%s" % (row["stack"], row["role"]) for row in rows] for key, rows in following.get("skills", {}).items()}
+        return {key: ["%s:%s" % (row["plugin"], row["role"]) for row in rows] for key, rows in following.get("skills", {}).items()}
 
 
 class WhichMethodTest(RoleCase):
     def test_a_solve_skill_takes_the_place_in_every_round(self):
-        self.stack("rep", ("diagnose", "solve", "improve"))
+        self.plugin("rep", ("diagnose", "solve", "improve"))
         begun = self.solve()
         self.assertEqual((begun["next"]["procedure"], begun["next"]["then"]), ("diagnose-work", ["solve-problem", "execute-task", "verify-result"]))
         self.assertEqual(self.names(begun["next"]), {"diagnose-work": ["rep:diagnose"], "solve-problem": ["rep:solve"]})
@@ -44,7 +40,7 @@ class WhichMethodTest(RoleCase):
         self.assertEqual(resumed, known)
 
     def test_without_a_solve_skill_the_improve_skill_is_used_from_round_1(self):
-        self.stack("rep", ("improve",))
+        self.plugin("rep", ("improve",))
         self.assertEqual(self.names(self.solve()["next"]), {"solve-problem": ["rep:improve"]})
 
     def test_without_an_extension_the_order_is_the_same(self):
@@ -52,7 +48,7 @@ class WhichMethodTest(RoleCase):
         self.assertEqual(following, {"round": 1, "procedure": "diagnose-work", "then": ["solve-problem", "execute-task", "verify-result"]})
 
     def test_other_work_is_improved_not_solved(self):
-        self.stack("rep", ("solve", "improve", "diagnose"))
+        self.plugin("rep", ("solve", "improve", "diagnose"))
         self.assertEqual(self.begin()["next"], {"round": 1, "procedure": "execute-task", "then": ["verify-result"]})
         short = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "clear", code=1)["next"]
         self.assertEqual((short["procedure"], self.names(short)), ("improve-result", {"improve-result": ["rep:improve"]}))
@@ -60,45 +56,58 @@ class WhichMethodTest(RoleCase):
         unclear = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "unknown", code=1)["next"]
         self.assertEqual(self.names(unclear), {"diagnose-work": ["rep:diagnose"], "improve-result": ["rep:improve"]})
 
-    def test_the_procedure_is_printed_with_its_method_and_no_other(self):
-        self.stack("rep", ALL)
-        for procedure, role in (("solve-problem", "solve"), ("plan", "plan"), ("review-plan", "plan"), ("finalize-work", "report"),
-                                ("retry-workflow", "retry"), ("improve-extension-skill", "prepare")):
+    def test_p28_without_a_diagnose_role_core_finds_the_cause(self):
+        self.plugin("rep", ("improve",))
+        self.begin()
+        short = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "unknown", code=1)["next"]
+        self.assertEqual(short["procedure"], "diagnose-work")
+        self.assertNotIn("diagnose-work", short.get("skills", {}))
+
+    def test_the_program_names_the_skill_and_step_begin_hands_over_the_text(self):
+        self.plugin("rep", ALL)
+        for procedure in ("solve-problem", "plan", "finalize-work"):
             text = self.cli("skill", "internal", procedure).stdout
             self.assertIn("# Internal procedure: %s" % procedure, text)
-            self.assertEqual([line for line in text.splitlines() if line.startswith("METHOD")], ["METHOD %s of rep" % role])
-        self.assertNotIn("METHOD", self.cli("skill", "internal", "execute-task").stdout)
-        self.assertEqual(self.cli("skill", "required").stdout.count("METHOD"), len(ALL))
+            self.assertNotIn("METHOD", text)
+        handed = self.begin()["plugins"][0]["skills"]
+        self.assertEqual(sorted(row["role"] for row in handed), sorted(ALL))
+        self.assertIn("METHOD improve of rep", [row["text"] for row in handed if row["role"] == "improve"][0])
+        events = "".join(path.read_text(encoding="utf-8") for path in self.root.glob("ops/work/*/events.jsonl"))
+        self.assertIn("plugin skills: rep/diagnose", events)
 
 
 class RefusedRolesTest(RoleCase):
-    def test_two_extensions_cannot_bring_the_same_method(self):
-        self.stack("one", ("solve", "improve"))
-        self.assertIn("one and two both bring the role 'solve'", self.stack("two", ("solve",), attach=2).stderr)
-        self.stack("three", ("improve",))                              # two ways to improve can be followed together
-        self.assertEqual(self.cli("stack", "disable", "one").returncode, 0)
-        self.stack("two", ("solve",))
-        self.assertEqual(self.cli("stack", "enable", "one").returncode, 2)
-        self.assertEqual(self.cli("stack", "disable", "two").returncode, 0)
-        self.assertEqual(self.cli("stack", "enable", "one").returncode, 0)
+    def test_two_plugins_cannot_bring_the_same_method_for_one_step(self):
+        self.plugin("one", ("solve", "improve"))
+        self.assertIn("one and two both bring the role 'solve'", self.plugin("two", ("solve",), add=1).stderr)
+        self.plugin("three", ("improve",))                              # two ways to improve can be followed together
+        self.assertEqual(self.cli("plugin", "remove", "one").returncode, 0)
+        self.plugin("two", ("solve",))
+
+    def test_different_steps_may_each_have_their_own_method(self):
+        self.plugin("one", ("diagnose",), steps=("work",))
+        self.plugin("two", ("diagnose",), steps=("talk",))
 
     def test_a_wrong_declaration_is_refused(self):
-        self.stack("bad", ("solve",), attach=2, change={"roles": {"cook": "skills/solve-bad"}})
-        self.stack("bad", ("solve",), attach=2, change={"roles": {"solve": "skills"}})
-        self.stack("bad", ("solve",), attach=2, change={"kind": "library"})
+        self.plugin("bad", ("solve",), add=1, change={"skills": {"cook": "skills/solve-bad"}})
+        self.plugin("bad", ("solve",), add=1, change={"skills": {"solve": "skills"}})
+        self.plugin("bad", ("solve",), add=1, change={"steps": []})
 
     def test_a_changed_role_skill_stops_the_work_and_is_not_replaced(self):
-        self.stack("rep", ("solve", "improve"))
+        self.plugin("rep", ("solve", "improve"))
         self.begin()
         path = self.root / "rep/skills/solve-rep/SKILL.md"
-        path.write_text(path.read_text(encoding="utf-8") + "x", encoding="utf-8")
+        approved = path.read_text(encoding="utf-8")
+        path.write_text(approved + "x", encoding="utf-8")
         refused = self.cli("step", "verify", "work", "--criteria", "unmet")
-        self.assertEqual(refused.returncode, 2)
-        self.assertIn("changed since it was attached", refused.stderr)
-        self.assertEqual(self.cli("step", "begin", "work", "--task", "T-1", "--diagnose").returncode, 1)
-        self.assertEqual(self.cli("skill", "internal", "solve-problem").returncode, 1)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("changed since they were approved", refused.stdout)
+        begun = self.cli("step", "begin", "work", "--task", "T-1", "--diagnose")
+        self.assertEqual(begun.returncode, 1)
+        self.assertNotIn("METHOD", begun.stdout)
         self.ok("step", "begin", "talk")                               # talking stays possible: that is where it is settled
-        self.assertEqual(self.cli("stack", "sync").returncode, 0)
+        sha = self.ok("plugin", "inspect", str(self.root / "rep"))["sha256"]
+        self.ok("plugin", "add", str(self.root / "rep"), "--approve", sha)
         self.assertEqual(self.ok("step", "verify", "work", "--criteria", "unmet", code=1)["round"], 1)     # nothing was counted
 
 
@@ -109,7 +118,7 @@ class DiagnoseTest(RoleCase):
         return work_id
 
     def test_asking_why_continues_the_conversation_and_needs_no_round(self):
-        self.stack("rep", ("diagnose", "solve"))
+        self.plugin("rep", ("diagnose", "solve"))
         work_id = self.failed()
         first = self.ok("step", "begin", "talk")
         self.assertNotIn("next", first)
@@ -117,7 +126,7 @@ class DiagnoseTest(RoleCase):
         self.assertEqual((asked["work_id"], asked["reused"]), (first["work_id"], True))
         self.assertEqual((asked["next"]["procedure"], asked["next"]["then"], asked["next"]["about"]), ("diagnose-work", ["answer"], work_id))
         self.assertEqual(self.names(asked["next"]), {"diagnose-work": ["rep:diagnose"]})
-        self.assertEqual([row["name"] for row in asked["required_extension_skills"]], ["diagnose-rep"])
+        self.assertEqual([row["role"] for row in asked["plugins"][0]["skills"]], ["diagnose"])
         self.assertNotIn("round", asked)
         self.ok("step", "end", "talk")
 

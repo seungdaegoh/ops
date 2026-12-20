@@ -72,7 +72,7 @@ workspace root, regardless of the checkout's folder name. It creates
 written beside the Core source; `.gitignore` excludes those generated records.
 `./setup` is safe to repeat and preserves tracked source files. It supports
 `--state-dir` and `--view` when paths are already in use. Setup asks nothing: it
-prints the limits in force. Core declares one cycle itself, `core` (step `talk` attended, step `work` autonomous), so person time is counted even with no extension attached; `talk` and `work` are reserved step names. By default a person's attended time is limited to
+prints the limits in force. Core declares one cycle itself, `core` (step `talk` attended, step `work` autonomous), so person time is counted even with nothing added; `talk` and `work` are reserved step names. By default a person's attended time is limited to
 1h 30m a day and 7h a week (`user_time`), and tokens to 100M a week. Daily
 tokens and AI hours have no limit.
 Change them in the generated `ops.json` if you need to.
@@ -118,7 +118,7 @@ The agent skill `talk` calls Core through a few thin commands; you rarely type t
 ops --root . step begin talk            # time rule of the step's kind + a work record (reused if open)
 ops --root . step verify work --criteria met   # check the result: records the round, prints the next step
 ops --root . step end talk              # finish and account the work, stop the time (autonomous: seal)
-ops --root . status                     # read-only view: budget, time, work, plan, stacks, extension sections
+ops --root . status                     # read-only view: budget, time, work, plan, stacks, plugins
 ops --root . step check                 # time sessions and works still open; exit 1 if any
 ops --root . plan next                  # which items can run now, and why the others are held
 ops --root . plan view add --item T-1 --source <name> --skill <skill> --summary "..."   # a second reviewer's view, any plan owner
@@ -138,20 +138,25 @@ repeats only the accounting. `checkup` and `ledger sync` also list anything left
 
 `step begin` of an autonomous step prints `round` and `next`, the procedure that comes first. After each attempt
 `step verify <step> --criteria met|unmet [--cause clear|unknown] [--artifact <path>]` takes the agent's own verdict on the
-criteria, runs the checks of the attached extensions (also when the criteria are unmet, so every round has its score), and
+criteria, runs the checks of the plugins (also when the criteria are unmet, so every round has its score), and
 records one verdict with the hashes of the result files (default: every file in the output folder).
 
 | Exit | Meaning | `next` |
 |---|---|---|
 | 0 | both checks passed | `finalize-work`, outcome `completed` |
-| 1 | not passed | `improve-result` → `execute-task` → `verify-result`; `diagnose-work` first when the cause is unknown; `extension-review` when an extension needs the agent's review (this costs no round); after the third failed round `finalize-work`, outcome `failed` |
+| 1 | not passed | `improve-result` → `execute-task` → `verify-result`; `diagnose-work` first when the cause is unknown; `extension-review` when a plugin needs the agent's review (this costs no round); after the third failed round `finalize-work`, outcome `failed` |
 | 2 | usage error, nothing recorded | |
-| 3 | three rounds already failed | `finalize-work`, outcome `failed` |
+| 3 | three rounds already failed, or the token or AI-hour budget is used up | `finalize-work`, outcome `failed` |
 
 A work of an autonomous step is closed as `completed` only after a pass: `step end`, `work finish` and a plan item saved as
-`completed` are refused (exit 1) when there is none, when a checked file changed since, or when the extensions changed. `failed`
-and `abandoned` need no pass. `work exec` leaves such a work open until it is checked. Without an extension the pass is the
+`completed` are refused (exit 1) when there is none, when a checked file changed since, or when the plugins changed. `failed`
+and `abandoned` need no pass. `work exec` leaves such a work open until it is checked. Without a plugin the pass is the
 agent's own verdict: Core keeps the order and the record, it cannot tell whether that verdict is right.
+
+A step that improves how a result is made can declare those files with `step begin ... --means <path>` (repeatable). Core
+copies and hashes them in every round, says when they did not change since the last failed round, and
+`step restore-means <step>` puts back the copies of the best-scored round. A check that does not finish within
+`check_timeout_seconds` (default 600) is recorded as a fail.
 
 #### A problem to explain or to solve
 
@@ -159,13 +164,38 @@ agent's own verdict: Core keeps the order and the record, it cannot tell whether
 is changed. `step begin <step> --task <id> --diagnose [<work_id>]` solves it: `next` is `diagnose-work` → `solve-problem` →
 `execute-task` → `verify-result`, and later rounds repair with `solve-problem` too. Use the step of the work that failed.
 
-#### Roles: Core's frame, the extension's method
+#### Plugins: what Core runs itself
 
-An extension names the skill that brings the method of a Core procedure in its `stack.json`:
+A plugin is a folder with `plugin.json`, code and skills:
 
 ```json
-"roles": {"diagnose": "skills/diagnose-report", "solve": "skills/solve-report", "improve": "skills/improve-report"}
+{"name": "quality", "version": "0.1.0", "api_version": 1,
+ "module": {"name": "ext_quality", "path": "src"}, "code": ["src"],
+ "skills": {"improve": "skills/improve-report"},
+ "steps": ["*"], "points": ["begin", "verify", "improve"], "plan_source": "plan.md"}
 ```
+
+```sh
+ops --root . plugin inspect ./quality                    # read-only: what it declares, its files and the digest
+ops --root . plugin add ./quality --approve <sha256>     # only after the user reviewed it; --approve-plan for plan_source
+ops --root . plugin list
+ops --root . plugin remove quality                       # gives back a plan file it was given
+```
+
+The user does not type these commands. Asked to create or extend an extension, the agent writes the plugin, runs them itself
+and asks only for the approval.
+
+`steps` names the steps it applies to (`["*"]` is every step, `talk` included). Its module registers one handler for each
+point it declares with `registry.add_stage_handler(point, handler)`:
+
+| Point | Handler | Returns |
+|---|---|---|
+| `begin` | `begin(ctx, request)` | None or `{"message", "instructions"}`; an error means the step does not start |
+| `verify` | `verify(ctx, request)` | `{"status": "pass" \| "fail" \| "need_agent", "score": 72, "message", "instructions", "result_file"}`; only the status is required, an error is a fail |
+| `improve` | `improve(ctx, request, verdict)` | text: what to change in the means, after its own fail |
+
+`skills` maps a role to a skill folder. `step begin` prints the text of each of them and notes their digests in the work
+record; `next.skills` names the one for the current procedure.
 
 | Role | Procedure |
 |---|---|
@@ -173,21 +203,16 @@ An extension names the skill that brings the method of a Core procedure in its `
 | `retry` | `retry-workflow` |
 | `prepare` | `improve-extension-skill` |
 | `diagnose` | `diagnose-work` |
-| `solve` | `solve-problem`; without it `improve` is used, so an attached extension also takes part here |
+| `solve` | `solve-problem`; without it `improve` is used |
 | `improve` | `improve-result` |
 | `report` | `finalize-work` |
 | `verify` | the review a check asks for with `need_agent` |
 
-The program pairs them: `next.skills` names the skill for each procedure, and `skill internal <procedure>` prints Core's text
-followed by it. Core keeps records, limits, approval and the completion rule. Each role except `improve` and `verify` belongs to
-one extension at a time (`stack attach` and `stack enable` refuse a second one). A role skill that is missing or changed since
-`stack attach` or `stack sync` stops the step instead of being replaced by another method. An extension without `roles` works as
-before: all its skills are listed under `read`.
-
-An extension takes part with `registry.add_stage_handler("verify", check)`, which returns
-`{"status": "pass" | "fail" | "need_agent", "score": 72, "message": "...", "instructions": "...", "result_file": "..."}` (only
-the status is required), and `add_stage_handler("improve", advise)`, which returns text after its own fail. An error in a check
-is a fail.
+Each role except `improve` and `verify` belongs to one plugin at a time for a step (`plugin add` refuses a second one). Any
+change in an approved file makes the plugin **broken**: nothing of it runs, and the steps it applies to cannot be completed
+until the user approves it again or removes it. Closing such a work as failed or abandoned stays possible. A conversation
+(`talk`) needs a pass only when a plugin checks that step and the conversation made a file. Core cannot force an agent that
+never calls Core.
 
 An open or paused work is continued under its own id. To try a finished work again, after the user chose it:
 `step begin <step> --retry-of <work_id> --reason "..."` starts a new work linked to it, with its attempt number.
@@ -229,46 +254,40 @@ charged by another step is not charged twice, a step that was never ended counts
 watched file made outside the steps costs the conversation that ended with it (never below `external_change_minutes`).
 Without a log for the project the wall-clock rules stay.
 
-## Extension or library
+## Plugin or stack
 
-An **Ops extension is different from attaching any other stack**, although both are connected with `ops stack attach`.
+A folder joins a workspace in one of two ways, never both.
 
-| | Extension | Library (any other attached stack) |
+| | Plugin (`plugin add`) | Stack (`stack attach`) |
 |---|---|---|
-| Purpose | improve the quality of the work | give knowledge and tools |
-| When its skills are used | **in every request**, without judging whether they apply | only when they fit the request |
-| How it is recognised | `"kind": "extension"` in `stack.json`, or a stack with a module | `"kind": "library"`, or no module |
+| What it gives | checks, start steps, methods of procedures, optionally the plan file | skills, knowledge and policy files to read; its code may only add commands |
+| Who uses it | Core, for every step it names | the agent, when it fits the request |
+| Changed files | broken: its steps cannot be completed until approved again or removed | changed code stays off; the documents stay readable |
 
-Core delivers the extension skills itself: `skill required` prints them in full, and `step begin` (which also notes them in
-the work record) and `skill internal <name>` print them again. Its code still runs only with your approval. Core cannot
-force an agent that never calls Core.
-
-## Attaching a library
+## Attaching a stack
 
 ```sh
 ops --root . stack inspect ./my_library          # read-only review summary
-ops --root . stack attach ./my_library \
-    --approve-code <code_sha256> --approve-plan          # only what you reviewed and agree to
+ops --root . stack attach ./my_library --approve-code <code_sha256>   # --approve-code only for code you reviewed
 ops --root . skill list
 ops --root . stack disable <name>                # turn off without removing; `stack enable <name>` turns it on
-ops --root . stack detach <name>                 # restores the plan entry it changed
-ops --root . stack create [<folder>]             # your own extension (default: ops-extension); its code runs only if you say yes
+ops --root . stack detach <name>
+ops --root . stack create [<folder>]             # your own documents-only stack (default: ops-extension)
 ```
 
-A library may carry a `stack.json` that names its skill, knowledge, policy and code folders, an optional extension
-module, and the plan file it wants to own. For a library without one, `stack attach` scans the folder and writes the
-declaration in the state folder (`<root>/ops/stacks/<name>/stack.json`); the library itself is never written to. Skill files in `.claude/` and `.agents/`
-are skipped when the library also keeps skills elsewhere. `stack sync`
-rescans while that file is untouched and follows it once you edit it. `detach` removes it, or sets an edited one aside.
-A turned-off library keeps its approvals and any plan file it owns. Attaching the same folder again changes nothing,
-except an approval you give then for something still pending. Its code runs only while it matches the digest you approved; `stack sync`
-and `stack approve` handle later changes. Core writes only the `plan` entry of `ops.json`, and only with
-`--approve-plan`. While a library owns the plan file, Core reads it and never writes it.
+A stack may carry a `stack.json` that names its skill, knowledge, policy and code folders and a module that adds commands.
+For a folder without one, `stack attach` scans it and writes the declaration in the state folder
+(`<root>/ops/stacks/<name>/stack.json`); the folder itself is never written to. Skill files in `.claude/` and `.agents/`
+are skipped when the folder also keeps skills elsewhere. `stack sync` rescans while that file is untouched and follows it
+once you edit it. `detach` removes it, or sets an edited one aside. A turned-off stack keeps its approval. Attaching the same
+folder again changes nothing, except an approval you give then for something still pending. Its code runs only while it
+matches the digest you approved. A `stack.json` with `roles` or `plan_source` is refused: those belong to a plugin. A plan
+entry that an earlier version gave to a stack is given back by `stack detach`.
 
 ## Plug-ins
 
 List importable modules in `"extensions"`. A module exposes `register(registry)` and may declare `API_VERSION`.
-Modules listed there are loaded without the code review that `stack attach` does.
+Modules listed there are loaded without any code review, and cannot register the checks of a plugin.
 
 ## Tests
 

@@ -12,7 +12,7 @@ from ops_core.supervisor.skills import core_skill_root, internal_skill_names, re
 from ops_core.supervisor.workflow import _RETRY_TARGETS, _ROUTES
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-HEADER = ("## Input", "## Records to read", "## Records to write", "## Commands", "## Ask the user when", "## Extension rules first")
+HEADER = ("## Input", "## Records to read", "## Records to write", "## Commands", "## Ask the user when", "## Methods of plugins")
 
 
 def cli(tmp_path, *args):

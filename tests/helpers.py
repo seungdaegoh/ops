@@ -37,3 +37,21 @@ class TempRoot(unittest.TestCase):
 
     def registry(self):
         return Registry()
+
+
+def make_plugin(folder, name, module="", roles=(), steps=("*",), points=(), **extra):
+    """A plugin folder: plugin.json, one module and one SKILL.md for each role."""
+    folder = Path(folder)
+    package = folder / "src" / ("ext_" + name.replace("-", "_"))
+    package.mkdir(parents=True, exist_ok=True)
+    (package / "__init__.py").write_text(module or "def register(registry):\n    pass\n", encoding="utf-8")
+    declared = {}
+    for role in roles:
+        path = folder / "skills" / ("%s-%s" % (role, name)) / "SKILL.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("---\nname: %s-%s\ndescription: d\n---\nMETHOD %s of %s\n" % (role, name, role, name), encoding="utf-8")
+        declared[role] = "skills/%s-%s" % (role, name)
+    data = {"name": name, "version": "0.1.0", "api_version": 1, "module": {"name": package.name, "path": "src"}, "code": ["src"],
+            "skills": declared, "steps": list(steps), "points": list(points)}
+    (folder / "plugin.json").write_text(json.dumps(dict(data, **extra)), encoding="utf-8")
+    return folder

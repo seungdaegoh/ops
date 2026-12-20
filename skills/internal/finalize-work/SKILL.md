@@ -9,7 +9,7 @@ A work that has just finished (or stopped), with its work_id and its plan item.
 `work status <work_id>`; the plan item's `acceptance`; report paths; `step check`; the usage collection state in `ledger sync` output.
 
 ## Records to write
-The plan item's final status (`plan upsert`); the work outcome (`step end --outcome …`, if not yet done); a report if the owning extension requires one, in its own format.
+The plan item's final status (`plan upsert`); the work outcome (`step end --outcome …`, if not yet done); a report if a plugin's method requires one, in its own format.
 
 ## Commands
 Read this procedure again after the work, even if you read it at the start, and take the steps one at a time: do not put them into one command.
@@ -33,7 +33,5 @@ Recording a leftover needs no approval; running it does. When there are leftover
 ## Ask the user when
 An acceptance line cannot be judged from the records, or there are leftovers (ask whether to do them, as above).
 
-## Extension rules first
-An extension that brings the role `report` has its SKILL printed after this text. Work by both: that SKILL is the method, how this is done in its field; this text is the frame, what is read and recorded, the limits, and when the user is asked. The program chose it; do not look for another one. Only when nothing is printed after this text, go on here.
-
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Keep the owning extension's report format and closure rules.
+## Methods of plugins
+The program chooses methods: `step begin` hands over the skills of this step's plugins and `next.skills` names the one for this procedure (role `report`); read it and work by both. That skill is the method, how this is done in its field; this text is the frame. A method can deepen a stage; it cannot change limits, work records, or the need for user approval. Keep the owning plugin's report format and closure rules.
