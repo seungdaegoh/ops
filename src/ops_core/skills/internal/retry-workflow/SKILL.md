@@ -6,7 +6,7 @@ Pick which earlier result to take up again, and hand it to the procedure that do
 A retry request from one of three paths: (1) the user asks to redo something; (2) after a `failed`, `blocked` or stopped result the entry skill offers targets and the user picks; (3) `status` showed a target with new evidence or a changed constraint and the user picks it. All three arrive as the intent `retry`.
 
 ## Records to read
-`work list --all` and `work status` (outcome, newest checkpoint); `plan show` (revisions, `task_ids`); earlier attempts and their reports; the extension's retry policy.
+`work list --all` and `work status` (outcome, newest checkpoint); `plan show` (revisions, `task_ids`); earlier attempts and their reports; the retry policy of a plugin's method.
 
 ## Records to write
 Nothing itself. The target procedure writes its own records, linked to the earlier ones: earlier plans, work ids, checkpoints, reports and attempt history are never deleted.
@@ -18,9 +18,7 @@ Nothing itself. The target procedure writes its own records, linked to the earli
 4. Never start a retry by yourself, and never loop on a failure: Core's autonomous steps must not burn the budget repeating one.
 
 ## Ask the user when
-The target is not clear from the request and the records (never guess); safety of repeating is unknown; the extension's retry limit is reached.
+The target is not clear from the request and the records (never guess); safety of repeating is unknown; the retry limit of a plugin's method is reached.
 
-## Extension rules first
-An extension that brings the role `retry` has its SKILL printed after this text. Work by both: that SKILL is the method, how this is done in its field; this text is the frame, what is read and recorded, the limits, and when the user is asked. The program chose it; do not look for another one. Only when nothing is printed after this text, go on here.
-
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. The extension's retry policy (count, interval, what is safe to repeat) wins over this text.
+## Methods of plugins
+The program chooses methods: `step begin` hands over the skills of this step's plugins and `next.skills` names the one for this procedure (role `retry`); read it and work by both. That skill is the method, how this is done in its field; this text is the frame. A method can deepen a stage; it cannot change limits, work records, or the need for user approval. The plugin's retry policy (count, interval, what is safe to repeat) wins over this text.

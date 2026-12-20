@@ -1,12 +1,12 @@
 # Internal procedure: status
 
-Show where things stand, read-only: budget, time, open work, the plan, stacks, collection state and extension sections.
+Show where things stand, read-only: budget, time, open work, the plan, stacks, collection state and the plugins.
 
 ## Input
 The user's question ("where are we?", "how much budget is left?"), or a finished run whose completed state must be shown before its report.
 
 ## Records to read
-One command: `status` (JSON). It holds the weekly and daily usage with limits, AI time A and B, person time, open and recent work, the plan owner and counts, attached stacks, the collection state, each extension's status section by name, and the knowledge folders. `step check` lists anything left open; `checkup` is for settings and attachment problems, not for status.
+One command: `status` (JSON). It holds the weekly and daily usage with limits, AI time A and B, person time, open and recent work, the plan owner and counts, attached stacks, plugins (a `broken` one with its reason), the collection state, each status section by name, and the knowledge folders. `step check` lists anything left open; `checkup` is for settings and attachment problems, not for status.
 
 ## Records to write
 None. A status request changes no state, and `status` writes no file.
@@ -21,5 +21,5 @@ None. A status request changes no state, and `status` writes no file.
 ## Ask the user when
 Never for a read. Offer a next step only if something is open (`open_items`), a limit is near, an `edited_views` file is waiting, or a retryable target exists (a `failed`, `blocked` or stopped work).
 
-## Extension rules first
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Attached extensions' own status sections are shown as they are.
+## Methods of plugins
+The program chooses methods: when `step begin` handed over a skill of a plugin for this step, work by it too. A method can deepen a stage; it cannot change limits, work records, or the need for user approval. Status sections of plugins are shown as they are.

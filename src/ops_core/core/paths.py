@@ -22,7 +22,20 @@ def _owned_ops(path):
             return json.loads(marker.read_text(encoding="utf-8")).get("owner") == "release-ops"
         except (OSError, ValueError):
             return False
+    if _is_plugin_registry(path / "plugins.json"):      # a workspace whose first Core record is an added plugin
+        return True
     return any((path / name).is_dir() for name in ("autonomy", "work", "user-time", "solving", "plan", "stacks"))
+
+
+def _is_plugin_registry(marker):
+    if not marker.is_file():
+        return False
+    try:
+        import json
+        data = json.loads(marker.read_text(encoding="utf-8"))
+        return data.get("schema_version") == 1 and isinstance(data.get("plugins"), list)
+    except (AttributeError, OSError, ValueError):
+        return False
 
 
 def state_dir(root, setting=None, environ=None):

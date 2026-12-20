@@ -20,7 +20,5 @@ The new attempt linked to the problem: a plan item (or a new revision) with `acc
 ## Ask the user when
 The attempt costs more than the remaining budget allows, changes a constraint, or two attempts are equally plausible and differ in effect.
 
-## Extension rules first
-An extension that brings the role `solve` has its SKILL printed after this text. Work by both: that SKILL is the method, how this is done in its field; this text is the frame, what is read and recorded, the limits, and when the user is asked. The program chose it; do not look for another one. Only when nothing is printed after this text, go on here.
-
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval. Apply the extension's retry limits; never repeat an attempt that failed in the same way without new evidence.
+## Methods of plugins
+The program chooses methods: `step begin` hands over the skills of this step's plugins and `next.skills` names the one for this procedure (role `solve`); read it and work by both. That skill is the method, how this is done in its field; this text is the frame. A method can deepen a stage; it cannot change limits, work records, or the need for user approval. Apply the plugin's retry limits; never repeat an attempt that failed in the same way without new evidence.

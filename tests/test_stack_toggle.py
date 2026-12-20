@@ -10,10 +10,17 @@ from tests.helpers import TempRoot
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 MODULE = '''
-from ops_core.ext.api import Cycle, Step
+class Hello:
+    name = "toggle-hello"
+
+    def add_cli(self, subparsers):
+        subparsers.add_parser(self.name).set_defaults(func=self.run)
+
+    def run(self, ctx, registry, args):
+        return 0
 
 def register(registry):
-    registry.add_cycle(Cycle("toggle-cycle", (Step("mull", "attended"),)))
+    registry.add_command(Hello())
 '''
 
 
@@ -100,10 +107,10 @@ class GeneratedDeclarationTest(StackCase):
         data["code"] = ["libs/notes/src"]
         self.declaration().write_text(json.dumps(data), encoding="utf-8")
         self.ok("stack", "sync")
-        self.assertNotIn("toggle-cycle", self.ok("checkup").stdout)
+        self.assertNotEqual(self.cli("toggle-hello").returncode, 0)
         digest = self.row()["code_sha256"]
         self.ok("stack", "approve", "notes", "--sha", digest)
-        self.assertIn("toggle-cycle", self.ok("checkup").stdout)
+        self.ok("toggle-hello")
 
     def test_an_edit_that_leaves_the_folder_is_refused_and_runs_nothing(self):
         self.ok("stack", "attach", "libs/notes")
@@ -161,22 +168,28 @@ class ToggleTest(StackCase):
         digest = self.out("stack", "inspect", "libs/notes")["code_sha256"]
         self.ok("stack", "attach", "libs/notes", "--approve-code", digest)
         self.ok("stack", "disable", "notes")
-        self.assertNotIn("toggle-cycle", self.ok("checkup").stdout)
+        self.assertNotEqual(self.cli("toggle-hello").returncode, 0)
         self.ok("stack", "enable", "notes")
-        self.assertIn("toggle-cycle", self.ok("checkup").stdout)
+        self.ok("toggle-hello")
         self.ok("stack", "disable", "notes")
         self.write("src/toggle_mod/__init__.py", MODULE + "# changed\n")
         self.ok("stack", "enable", "notes")
-        self.assertNotIn("toggle-cycle", self.ok("checkup").stdout)
+        self.assertNotEqual(self.cli("toggle-hello").returncode, 0)
         self.assertIn("code changed", self.row()["code"])
 
-    def test_disabling_the_plan_owner_does_not_hand_the_plan_back(self):
-        self.write("stack.json", json.dumps({"name": "notes", "api_version": 1, "sources": [{"path": ".", "skills": ["skills"]}],
-                                             "plan_source": "todo.md"}))
-        self.ok("stack", "attach", "libs/notes", "--approve-plan")
-        got = self.out("stack", "disable", "notes")
-        self.assertIs(got["plan_owner"], True)
-        self.assertEqual(self.out("plan", "show")["owner"], "notes")
+    def test_a_plan_taken_by_an_older_attach_is_still_given_back_on_detach(self):
+        self.ok("stack", "attach", "libs/notes")
+        registry = self.root / "state" / "attached.json"
+        settings_file = self.ws / "ops.json"
+        settings = json.loads(settings_file.read_text(encoding="utf-8"))
+        written = {"owner": "notes", "source": "todo.md"}                  # what an earlier version wrote on attach
+        data = json.loads(registry.read_text(encoding="utf-8"))
+        data["stacks"][0].update(plan_written=written, plan_previous=settings.get("plan"))
+        registry.write_text(json.dumps(data), encoding="utf-8")
+        settings_file.write_text(json.dumps(dict(settings, plan=written)), encoding="utf-8")
+        self.assertIs(self.row()["plan_owner"], True)
+        self.ok("stack", "detach", "notes")
+        self.assertEqual(json.loads(settings_file.read_text(encoding="utf-8")).get("plan"), settings.get("plan"))
 
     def test_unknown_names_are_one_line_errors(self):
         for command in ("disable", "enable"):
@@ -193,26 +206,26 @@ class AttachAgainTest(StackCase):
         self.assertIs(got["already_attached"], True)
         self.assertEqual((self.root / "state" / "attached.json").read_bytes(), listed)
 
-    def test_an_approval_given_the_second_time_is_applied(self):
+    def declare_code(self):
         self.write("stack.json", json.dumps({"name": "notes", "api_version": 1, "sources": [{"path": ".", "skills": ["skills"]}],
-                                             "module": {"name": "toggle_mod", "path": "src"}, "code": ["src"], "plan_source": "todo.md"}))
+                                             "module": {"name": "toggle_mod", "path": "src"}, "code": ["src"]}))
         self.write("src/toggle_mod/__init__.py", MODULE)
+
+    def test_an_approval_given_the_second_time_is_applied(self):
+        self.declare_code()
         first = self.out("stack", "attach", "libs/notes")
-        self.assertEqual(first["pending"], ["code approval", "plan file approval"])
-        got = self.out("stack", "attach", "libs/notes", "--approve-code", first["code_sha256"], "--approve-plan")
+        self.assertEqual(first["pending"], ["code approval"])
+        got = self.out("stack", "attach", "libs/notes", "--approve-code", first["code_sha256"])
         self.assertEqual(got["pending"], [])
-        self.assertIn("toggle-cycle", self.ok("checkup").stdout)
-        self.assertEqual(self.out("plan", "show")["owner"], "notes")
+        self.ok("toggle-hello")
 
     def test_a_second_attach_never_approves_what_the_user_did_not_see(self):
-        self.write("stack.json", json.dumps({"name": "notes", "api_version": 1, "sources": [{"path": ".", "skills": ["skills"]}],
-                                             "plan_source": "todo.md"}))
-        self.ok("stack", "attach", "libs/notes")
-        self.write("stack.json", json.dumps({"name": "notes", "api_version": 1, "sources": [{"path": ".", "skills": ["skills"]}],
-                                             "plan_source": "other.md"}))
-        done = self.cli("stack", "attach", "libs/notes", "--approve-plan")
+        self.declare_code()
+        first = self.out("stack", "attach", "libs/notes")
+        self.write("src/toggle_mod/__init__.py", MODULE + "# changed\n")
+        done = self.cli("stack", "attach", "libs/notes", "--approve-code", first["code_sha256"])
         self.assertNotEqual(done.returncode, 0)
-        self.assertEqual(self.out("plan", "show")["owner"], "core")
+        self.assertNotEqual(self.cli("toggle-hello").returncode, 0)
 
     def test_another_folder_under_the_same_name_is_refused(self):
         self.ok("stack", "attach", "libs/notes")

@@ -1,4 +1,4 @@
-"""`stack`, `skill` and `plan` commands: what the talk skill calls. Output is JSON for the agent.
+"""`stack`, `plugin`, `skill`, `step` and `plan` commands: what the talk skill calls. Output is JSON for the agent.
 
 Exit codes: 0 done, 1 refused (an approval does not match, or a conflict the user must settle), 2 usage error.
 """
@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ops_core.ext import scaffold
 from ops_core.ext.stacks import StackStore, inspect_stack
+from ops_core.plugin.store import PluginStore, Refused, inspect_plugin
 from ops_core.plan import PlanStore
 from ops_core.plan.order import readiness
 from ops_core.plan.views import ViewStore
@@ -15,7 +16,7 @@ from ops_core.plan.owner import PlanConflict, plan_owner, read_plan
 from ops_core.supervisor import rounds, steps
 from ops_core.supervisor.service import save_plan_item
 from ops_core.work.record import RecordError
-from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill, required_text
+from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill
 
 
 def add_arguments(top):
@@ -23,28 +24,36 @@ def add_arguments(top):
     p = stack.add_parser("inspect", help="read-only review summary of a folder")
     p.add_argument("source")
     p.add_argument("--name")
-    p = stack.add_parser("attach", help="attach a folder; code and the plan file need their own approval")
+    p = stack.add_parser("attach", help="attach a folder of documents; its code may only add commands and needs its own approval")
     p.add_argument("source")
     p.add_argument("--name")
     p.add_argument("--approve-code", metavar="SHA256", help="the code digest the user reviewed (see inspect)")
-    p.add_argument("--approve-plan", action="store_true", help="hand the plan file to the stack as it declares")
-    p = stack.add_parser("create", help="write a new extension in the workspace and attach it")
+    p = stack.add_parser("create", help="write a new document stack of the user's own and attach it")
     p.add_argument("folder", nargs="?", help="folder name; without it the user is asked and after 15 seconds ops-extension is used")
     stack.add_parser("list", help="attached stacks and whether their code runs")
     stack.add_parser("sync", help="read the stacks again; changed code is disabled")
     stack.add_parser("disable", help="turn a stack off without removing it").add_argument("name")
     stack.add_parser("enable", help="turn a stack on again; code still needs its approval").add_argument("name")
-    p = stack.add_parser("approve", help="approve changed code or the declared plan file")
+    p = stack.add_parser("approve", help="approve changed code")
     p.add_argument("name")
-    p.add_argument("--sha", help="reviewed code digest")
-    p.add_argument("--plan", action="store_true")
+    p.add_argument("--sha", required=True, help="reviewed code digest")
     p = stack.add_parser("detach", help="remove a stack and restore the plan entry it changed")
     p.add_argument("name")
     p.add_argument("--keep-plan", action="store_true", help="leave a plan entry that was edited after attach")
 
+    plugin = top.add_parser("plugin", help="code and skills that Core runs itself").add_subparsers(dest="plugin_cmd", required=True)
+    plugin.add_parser("inspect", help="read-only: what it declares, its files and the digest to approve").add_argument("source")
+    p = plugin.add_parser("add", help="add (or approve again) a folder the user reviewed")
+    p.add_argument("source")
+    p.add_argument("--approve", metavar="SHA256", required=True, help="the digest the user reviewed (see inspect)")
+    p.add_argument("--approve-plan", action="store_true", help="hand the plan file to the plugin as it declares")
+    plugin.add_parser("list", help="plugins and whether they are active or broken")
+    p = plugin.add_parser("remove", help="remove a plugin; only when the user asks")
+    p.add_argument("name")
+    p.add_argument("--keep-plan", action="store_true", help="leave a plan entry that was edited after the approval")
+
     skill = top.add_parser("skill", help="skills of the attached stacks").add_subparsers(dest="skill_cmd", required=True)
     skill.add_parser("list")
-    skill.add_parser("required", help="the full text of every attached extension skill; all of them must be followed")
     skill.add_parser("show").add_argument("name")
     p = skill.add_parser("internal", help="Core's own procedures: the list, or the text of one (never a tool skill)")
     p.add_argument("name", nargs="?")
@@ -57,6 +66,7 @@ def add_arguments(top):
     p.add_argument("--mode")
     p.add_argument("--retry-of", metavar="WORK_ID", help="the finished work this one tries again (the user chose it); needs --reason")
     p.add_argument("--reason", help="why it is tried again and what is different now")
+    p.add_argument("--means", action="append", help="file or folder used to make the result (repeat)")
     p.add_argument("--diagnose", nargs="?", const="", metavar="WORK_ID", help="find the cause first: in `talk` to answer why that work failed, "
                    "in an autonomous step to solve the problem")
     p = step.add_parser("verify", help="check the result of the open work, record this round and print the next step (exit 0: passed)")
@@ -65,8 +75,14 @@ def add_arguments(top):
     p.add_argument("--cause", choices=rounds.CAUSES, help="is the cause of the shortfall known?")
     p.add_argument("--artifact", action="append", help="a file or folder of the result (repeat); default: the output folder of the work")
     p.add_argument("--work-id", help="needed only when several works of this step are open")
+    p = step.add_parser("restore-means", help="put the means of a checked round back (default: the best scored one)")
+    p.add_argument("step")
+    p.add_argument("--work-id", help="also a finished work; needed when no single work of this step is open")
+    p.add_argument("--round", type=int, dest="round_no")
     p = step.add_parser("end", help="finish and account the work, then stop the time (attended) or seal it (autonomous)")
     p.add_argument("step")
+    p.add_argument("--applied", action="append", help='optional note "<plugin>/<role>: what was done"')
+    p.add_argument("--not-needed", action="append", help='optional note "<plugin>/<role>: why it was not needed"')
     p.add_argument("--outcome", choices=("completed", "failed", "abandoned"), default="completed")
     p.add_argument("--report", action="append")
     p.add_argument("--note")
@@ -112,24 +128,16 @@ def _stack(ctx, registry, args):
         if args.approve_code and args.approve_code != summary["code_sha256"]:
             print("ops: the approved code digest does not match the current stack; inspect it again", file=sys.stderr)
             return 1
-        stack = store.attach(args.source, name=args.name, approve_code=bool(args.approve_code), approve_plan=args.approve_plan)
+        stack = store.attach(args.source, name=args.name, approve_code=bool(args.approve_code))
         out = _brief(stack)
-        out["pending"] = [text for text, waiting in (
-            ("code approval", stack["code_files"] and not stack["code_enabled"]),
-            ("plan file approval", stack["plan_source"] and stack.get("plan_written") is None)) if waiting]
+        out["pending"] = ["code approval"] if stack["code_files"] and not stack["code_enabled"] else []
         out["plan"] = read_plan(ctx.root)
         _print(out)
         return 0
     if args.stack_cmd == "create":
-        folder, answered = (args.folder, True) if args.folder else scaffold.ask_name()
+        folder = args.folder or scaffold.ask_name()[0]
         stack, files = scaffold.create(ctx, folder)
-        target = Path(ctx.root).resolve() / folder
-        if answered and scaffold.ask_approval(target, stack["code_sha256"]):     # nobody at the first question: do not ask
-            stack = scaffold.approve(ctx, stack)
-        _print({"created": str(target), "files": files, "name": stack["name"], "attached": True,
-                "code_enabled": stack["code_enabled"], "code_sha256": stack["code_sha256"],
-                "code_approval": "approved by the user's answer" if stack["code_enabled"] else
-                "not approved; after the user agrees: stack approve %s --sha %s" % (stack["name"], stack["code_sha256"]),
+        _print({"created": str(Path(ctx.root).resolve() / folder), "files": files, "name": stack["name"], "attached": True,
                 "skills": [item["name"] for item in stack["skills"]]})
         return 0
     if args.stack_cmd == "list":
@@ -153,41 +161,43 @@ def _stack(ctx, registry, args):
         _print({"warnings": store.sync()})
         return 0
     if args.stack_cmd == "approve":
-        if not args.sha and not args.plan:
-            print("ops: approve needs --sha or --plan", file=sys.stderr)
-            return 2
-        if args.sha:
-            store.approve_code(args.name, args.sha)
-        if args.plan:
-            store.approve_plan(args.name)
-        _print({"name": args.name, "plan": read_plan(ctx.root), "code": store.code_block_reason(store.get(args.name)) or "enabled"})
+        store.approve_code(args.name, args.sha)
+        _print({"name": args.name, "code": store.code_block_reason(store.get(args.name)) or "enabled"})
         return 0
     kept = store.detach(args.name, keep_plan=args.keep_plan)
     _print({"detached": args.name, "plan": read_plan(ctx.root), "kept_declaration": kept})
     return 0
 
 
-def _internal_skill(args, registry):
+def _internal_skill(args):
     if not args.name:
         _print({"internal_skills": [{"name": name, "summary": internal_skill_summary(name)} for name in internal_skill_names()]})
         return 0
     try:
-        text, block = read_internal_skill(args.name), required_text(registry, args.name)
-        sys.stdout.write(text)
-        if block:       # the procedure never arrives without the extension skills
-            sys.stdout.write("\n" + block)
+        sys.stdout.write(read_internal_skill(args.name))
     except (KeyError, ValueError) as exc:
         print("ops: %s" % (exc.args[0] if isinstance(exc, KeyError) else exc), file=sys.stderr)
         return 1
     return 0
 
 
+def _plugin(ctx, args):
+    store = PluginStore(ctx)
+    if args.plugin_cmd == "inspect":
+        _print(dict(inspect_plugin(ctx, args.source), current_plan=read_plan(ctx.root)))
+    elif args.plugin_cmd == "add":
+        _print(dict(store.add(args.source, args.approve, approve_plan=args.approve_plan), plan=read_plan(ctx.root)))
+    elif args.plugin_cmd == "list":
+        _print({"plugins": store.list()})
+    else:
+        store.remove(args.name, keep_plan=args.keep_plan)
+        _print({"removed": args.name, "plan": read_plan(ctx.root)})
+    return 0
+
+
 def _skill(ctx, registry, args):
     if args.skill_cmd == "internal":
-        return _internal_skill(args, registry)
-    if args.skill_cmd == "required":
-        sys.stdout.write(required_text(registry) or "No extension is attached.\n")
-        return 0
+        return _internal_skill(args)
     skills = list_attached_skills(registry)
     libraries = {item["name"]: item["source"] for item in registry.stacks}
     for item in skills:
@@ -261,11 +271,14 @@ def _plan(ctx, args, registry=None):
 def _step(ctx, registry, args):
     if args.step_cmd == "begin":
         return steps.begin(ctx, registry, args.step, tasks=args.task, title=args.title, mode=args.mode,
-                           retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose)
+                           retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose, means=args.means)
     if args.step_cmd == "end":
-        return steps.end(ctx, registry, args.step, outcome=args.outcome, reports=args.report, note=args.note, work_id=args.work_id)
+        return steps.end(ctx, registry, args.step, outcome=args.outcome, reports=args.report, note=args.note, work_id=args.work_id,
+                         applied=args.applied, not_needed=args.not_needed)
     if args.step_cmd == "verify":
         return rounds.verify(ctx, registry, args.step, args.criteria, cause=args.cause, artifacts=args.artifact, work_id=args.work_id)
+    if args.step_cmd == "restore-means":
+        return rounds.restore_means(ctx, registry, args.step, work_id=args.work_id, round_no=args.round_no)
     return steps.check(ctx, registry)
 
 
@@ -275,10 +288,12 @@ def run(ctx, registry, args):
             return _stack(ctx, registry, args)
         if args.group == "skill":
             return _skill(ctx, registry, args)
+        if args.group == "plugin":
+            return _plugin(ctx, args)
         if args.group == "step":
             return _step(ctx, registry, args)
         return _plan(ctx, args, registry)
-    except PlanConflict as exc:
+    except (PlanConflict, Refused) as exc:
         print("ops: %s" % exc, file=sys.stderr)
         return 1
     except (KeyError, ValueError, OSError, RecordError) as exc:

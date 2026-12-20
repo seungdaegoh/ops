@@ -18,7 +18,7 @@ _ROUTES = {
     "diagnose": ("diagnose-work",),
     "solve": _SOLVE,
     "review-plan": ("review-plan",),
-    "improve-extension": ("improve-extension-skill",),
+    "improve-extension": ("improve-extension-skill",) + _RUN,
     "attach": ("manage-stack",),
     "create-extension": ("create-extension",),
     "list-stacks": ("manage-stack",),

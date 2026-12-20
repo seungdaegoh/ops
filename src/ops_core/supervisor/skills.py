@@ -1,9 +1,10 @@
 """Access Core and attached skills without exposing them as tool pointers."""
+import hashlib
 import os
 import re
 from pathlib import Path
 
-from ops_core.ext.roles import PROCEDURES, methods
+from ops_core.ext.roles import PROCEDURES, applies
 
 
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -74,61 +75,78 @@ def list_attached_skills(registry):
     return sorted(found, key=lambda item: (item["name"].lower(), item["path"]))
 
 
-def is_extension(stack):
-    """An extension is called in every request; a library only when it fits. `kind` in stack.json says which; without it,
-    a stack that registers a module into Core is an extension."""
-    return (stack.get("kind") or ("extension" if stack.get("module") else "library")) == "extension"
+# ---------------------------------------------------------------- the skills of plugins: chosen by the program, never by judgment
+
+def _applying(rows, step):
+    return sorted((row for row in rows if step is None or applies(row["steps"], step)), key=lambda row: row["name"])
 
 
-def required_skills(registry, procedure=None):
-    """Every skill of every extension that is attached and turned on, in a stable order. The text is what must be followed.
-    With `procedure`, an extension that names roles brings only the skill for that procedure."""
-    chosen = {item["path"] for item in methods(registry, procedure)} if procedure else set()
+def broken_reasons(registry, step):
+    """One line for each broken plugin that applies to `step`."""
+    return ["plugin %s is broken (%s)" % (row["name"], row["reason"]) for row in _applying(registry.broken_plugins, step)]
+
+
+def _usable(plugin, role):
+    """The skill of this role, still the approved one. Never replaced silently by another method."""
+    skill = plugin["skills"][role]
+    file = Path(skill["path"])
+    if not file.is_file() or file.is_symlink() or hashlib.sha256(file.read_bytes()).hexdigest() != skill["sha256"]:
+        raise ValueError("the %s skill of plugin %s is missing or changed since it was approved: %s" % (role, plugin["name"], file))
+    return {"plugin": plugin["name"], "role": role, "name": skill["name"], "path": skill["path"]}
+
+
+def methods(registry, step, procedure):
+    """The plugin skills that say how this procedure is done in this step; empty: Core's own text. A problem to solve has
+    already shown the failure, so without a `solve` skill the `improve` skill is used at once."""
+    role = PROCEDURES.get(procedure)
+    if role is None:
+        return []
+    plugins = _applying(registry.plugins, step)
+    for wanted in (role, "improve") if role == "solve" else (role,):
+        found = [_usable(plugin, wanted) for plugin in plugins if wanted in plugin["skills"]]
+        if found:
+            return found
+    return []
+
+
+def check_methods(registry, step):
+    """Raise ValueError when a work of `step` must not start or be counted: a plugin is broken or its skill changed."""
+    broken = broken_reasons(registry, step)
+    if broken:
+        raise ValueError("%s. Show the user, who approves it again (`plugin add`) or has it removed (`plugin remove`)"
+                         % "; ".join(broken))
+    for procedure in PROCEDURES:
+        methods(registry, step, procedure)
+
+
+def delivered(registry, step, only_role=None):
+    """Every applying plugin with the full text of its skills, as `step begin` hands them over."""
     found = []
-    for stack in sorted((item for item in registry.stacks if is_extension(item)), key=lambda item: item["name"]):
-        for skill in sorted(stack.get("skills", []), key=lambda item: item["name"]):
-            path = Path(skill["path"])
-            if procedure and stack.get("roles") and skill["path"] not in chosen:
+    for plugin in _applying(registry.plugins, step):
+        skills = []
+        for role in sorted(plugin["skills"]):
+            if only_role and role != only_role:
                 continue
-            if path.is_file() and not path.is_symlink():
-                found.append({"stack": stack["name"], "name": skill["name"], "path": str(path),
-                              "text": path.read_text(encoding="utf-8", errors="replace")})
+            row = _usable(plugin, role)
+            row.pop("plugin")
+            row.update(sha256=plugin["skills"][role]["sha256"], text=Path(row["path"]).read_text(encoding="utf-8", errors="replace"))
+            skills.append(row)
+        if skills or not only_role:
+            found.append({"name": plugin["name"], "sha256": plugin["sha256"], "skills": skills})
     return found
 
 
-def required_text(registry, procedure=None):
-    """The block Core puts in front of the agent; empty when no extension is attached."""
-    skills = required_skills(registry, procedure)
-    if not skills:
-        return ""
-    parts = ["=== REQUIRED: attached extension skills. Follow every one in this request; do not judge whether it applies. ==="]
-    for item in skills:
-        parts.append("--- %s / %s (%s) ---\n%s" % (item["stack"], item["name"], item["path"], item["text"].rstrip()))
-    parts.append("=== end of required extension skills ===")
-    return "\n".join(parts) + "\n"
-
-
-def with_methods(registry, following):
-    """`next` as it is printed: `skills` names the extension skill for each procedure in it, `read` the skills of extensions that
-    name no roles. What is not listed is done by Core's own text. Not recorded: it is looked up again when the work goes on."""
+def with_methods(registry, step, following):
+    """`next` as it is printed: `skills` names the plugin skill for each procedure in it. What is not listed is done by Core's
+    own text. Not recorded: it is looked up again when the work goes on."""
     out, procedures = dict(following), [following["procedure"]] + list(following.get("then", []))
-    asking = following.get("extensions")
+    asking = following.get("plugins")
     paired = {}
     for procedure in procedures:
-        rows = [item for item in methods(registry, procedure) if procedure != "extension-review" or item["stack"] in (asking or [])]
+        rows = [item for item in methods(registry, step, procedure)
+                if procedure != "extension-review" or item["plugin"] in (asking or [])]
         if rows:
-            paired[procedure] = [{key: item[key] for key in ("stack", "role", "path")} for item in rows]
+            paired[procedure] = [{key: item[key] for key in ("plugin", "role", "path")} for item in rows]
     if paired:
         out["skills"] = paired
-    if set(procedures) & {"improve-result", "solve-problem", "diagnose-work", "extension-review"}:
-        plain = {item["name"] for item in registry.stacks if not item.get("roles")}
-        paths = [item["path"] for item in required_skills(registry) if item["stack"] in plain]
-        if paths:
-            out["read"] = paths
     return out
-
-
-def check_methods(registry):
-    """Raise ValueError when a skill named for a role cannot be used. Asked before a work starts or a round is counted."""
-    for procedure in PROCEDURES:
-        methods(registry, procedure)

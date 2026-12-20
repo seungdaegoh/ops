@@ -10,7 +10,7 @@ from pathlib import Path
 from ops_core.ext.api import Cycle, Step
 from ops_core.supervisor import completion, rounds, steps
 from ops_core.work import record
-from tests.helpers import TZ, TempRoot
+from tests.helpers import TZ, TempRoot, make_plugin
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 CHECKED = [{"criterion": "a", "verdict": "met", "evidence": "seen"}]
@@ -98,6 +98,14 @@ class NoCompletionWithoutAPassTest(CommandCase):
         self.assertEqual(self.ok("work", "status", work_id)["status"], "running")
         self.ok("step", "verify", "work", "--criteria", "met")
         self.ok("step", "end", "work")
+
+    def test_p02_a_refused_end_leaves_the_time_session_open(self):
+        self.begin()
+        before = self.open_sessions()
+        self.assertEqual(self.cli("step", "end", "work").returncode, 1)
+        after = self.open_sessions()
+        for key, field in (("open_works", "work_id"), ("open_sessions", "step")):
+            self.assertEqual([row[field] for row in after[key]], [row[field] for row in before[key]])
 
     def test_a_changed_or_missing_result_voids_the_pass(self):
         self.begin()
@@ -194,14 +202,36 @@ class ExtensionCheckTest(TempRoot):
         self.assertEqual(self.verify()[1]["verdict"], "pass")
         self.assertIsNone(completion.refusal(self.c, self.reg, self.store, self.work_id))
         self.assertEqual([row["round"] for row in self.seen], [1, 2])
-        self.assertEqual(self.seen[1]["previous"][0]["extensions"][0]["score"], 72)
+        self.assertEqual(self.seen[1]["previous"][0]["plugins"][0]["score"], 72)
 
     def test_the_extension_also_checks_an_unmet_round_and_its_pass_does_not_lift_it(self):
         self.scripted({"status": "pass", "score": 88}, {"status": "fail", "instructions": "fix"}, {"status": "need_agent", "message": "review"})
         for number in (1, 2, 3):
             code, out = self.verify("unmet")
             self.assertEqual((code, out["verdict"], out["round"]), (1, "fail", number))       # one fail a round, never two
-        self.assertEqual([e["extensions"][0].get("score") for e in rounds.verdicts(self.store.read_events(self.work_id))], [88, None, None])
+        self.assertEqual([e["plugins"][0].get("score") for e in rounds.verdicts(self.store.read_events(self.work_id))], [88, None, None])
+
+    def test_p12_a_delivered_review_passes_without_a_failed_round(self):
+        self.scripted({"status": "need_agent", "message": "review", "result_file": "review.json"}, {"status": "pass"})
+        self.assertEqual(self.verify()[1]["verdict"], "need_agent")
+        (self.root / "review.json").write_text("{}", encoding="utf-8")
+        code, out = self.verify()
+        self.assertEqual((code, out["verdict"], out["rounds_left"]), (0, "pass", 3))
+
+    def test_p17_unmet_rounds_and_extension_fails_share_the_limit(self):
+        self.scripted({"status": "pass"}, {"status": "fail", "instructions": "x"}, {"status": "pass"})
+        self.verify("unmet")
+        self.verify()
+        code, out = self.verify("unmet")
+        self.assertEqual((code, out["rounds_left"], out["next"]["procedure"], out["next"]["outcome"]), (1, 0, "finalize-work", "failed"))
+        self.assertIsNotNone(completion.refusal(self.c, self.reg, self.store, self.work_id))
+
+    def test_p25_p26_an_unmet_round_counts_once_and_keeps_the_fix_instructions(self):
+        self.scripted({"status": "fail", "instructions": "fix it"}, {"status": "need_agent"})
+        first = self.verify("unmet")[1]
+        self.assertEqual((first["rounds_left"], first["results"][0]["instructions"]), (2, "fix it"))
+        second = self.verify("unmet")[1]
+        self.assertEqual((second["verdict"], second["rounds_left"], second["next"]["procedure"]), ("fail", 1, "improve-result"))
 
     def test_improve_adds_its_instructions_only_after_its_own_fail(self):
         self.scripted({"status": "fail", "instructions": "A"}, {"status": "pass"})
@@ -238,7 +268,7 @@ class ExtensionCheckTest(TempRoot):
     def test_a_pass_is_void_when_the_extensions_changed(self):
         self.assertEqual(self.verify()[1]["verdict"], "pass")
         self.scripted({"status": "pass"})
-        self.assertIn("extensions changed", completion.refusal(self.c, self.reg, self.store, self.work_id))
+        self.assertIn("plugins changed", completion.refusal(self.c, self.reg, self.store, self.work_id))
         self.verify()
         self.assertIsNone(completion.refusal(self.c, self.reg, self.store, self.work_id))
 
@@ -247,7 +277,7 @@ class ExtensionCheckTest(TempRoot):
         with self.assertRaises(ValueError):
             self.add("verify", lambda ctx, request: None)
         with self.assertRaises(ValueError):
-            self.add("begin", lambda ctx, request: None)
+            self.add("end", lambda ctx, request: None)
 
     def test_a_nested_work_is_judged_with_its_parent(self):
         child, _ = record.start_work(self.store, "work", [], self.c.now, parent=self.work_id)
@@ -259,7 +289,7 @@ class ExtensionCheckTest(TempRoot):
         self.assertIn("step verify build", completion.refusal(self.c, self.reg, self.store, work_id))
 
 
-class AttachedExtensionTest(CommandCase):
+class AddedPluginTest(CommandCase):
     MODULE = '''API_VERSION = 1
 
 
@@ -277,22 +307,15 @@ def improve(ctx, request, verdict):
     return "let the writing skill add a total line"
 '''
 
-    def test_an_approved_extension_judges_every_round(self):
-        folder = self.root / "quality"
-        (folder / "src" / "quality_ext").mkdir(parents=True)
-        (folder / "skills" / "improve-report").mkdir(parents=True)
-        (folder / "src" / "quality_ext" / "__init__.py").write_text(self.MODULE, encoding="utf-8")
-        (folder / "skills" / "improve-report" / "SKILL.md").write_text("---\nname: improve-report\ndescription: how\n---\nHow.\n", encoding="utf-8")
-        (folder / "stack.json").write_text(json.dumps({"name": "quality", "version": "0.1.0", "api_version": 1, "kind": "extension",
-                                                       "sources": [{"path": ".", "skills": ["skills"]}],
-                                                       "module": {"name": "quality_ext", "path": "src"}, "code": ["src"]}), encoding="utf-8")
-        sha = self.ok("stack", "inspect", str(folder))["code_sha256"]
-        self.ok("stack", "attach", str(folder), "--approve-code", sha)
+    def test_an_approved_plugin_judges_every_round(self):
+        folder = make_plugin(self.root / "quality", "quality", self.MODULE, roles=("improve",), points=("verify", "improve"))
+        sha = self.ok("plugin", "inspect", str(folder))["sha256"]
+        self.ok("plugin", "add", str(folder), "--approve", sha)
         self.begin()
         short = self.ok("step", "verify", "work", "--criteria", "met", code=1)
-        self.assertEqual((short["results"][0]["name"], short["results"][0]["score"]), ("quality", 40))
+        self.assertEqual((short["results"][0]["plugin"], short["results"][0]["score"]), ("quality", 40))
         self.assertIn("total line", short["results"][0]["instructions"])
-        self.assertTrue(short["next"]["read"][0].endswith("improve-report/SKILL.md"))
+        self.assertTrue(short["next"]["skills"]["improve-result"][0]["path"].endswith("improve-quality/SKILL.md"))
         self.assertEqual(self.cli("step", "end", "work").returncode, 1)
         (self.out / "report.md").write_text("total: 3\n", encoding="utf-8")
         self.assertEqual(self.ok("step", "verify", "work", "--criteria", "met")["results"][0]["score"], 90)

@@ -1,27 +1,32 @@
 # Internal procedure: manage-stack
 
-Attach an extension or another library. Commands are `ops --root <workspace> stack ...`. Never edit the library or `ops.json` yourself.
+Attach a stack, or add a plugin. A **stack** is a folder of documents the agent may read (skills, knowledge, policy); code in it may only add commands. A **plugin** is a folder with `plugin.json`, code and skills that Core runs itself: checks of results, steps at the start of a work, the method of a procedure, optionally the plan file. A folder is one or the other. Never edit the folder or `ops.json` yourself.
 
 ## Input
-The user's request to attach, list, sync, turn off or on, or detach a stack, with the folder or the stack name.
+The user's request to attach, add, list, sync, turn off or on, detach or remove, with the folder or the name.
 
 ## Records to read
-`stack inspect <folder>` (read-only: source, whether it is outside the workspace, skills, knowledge, policy files, number of code files, `plan_source` against `current_plan`); `stack list`; `plan show`.
+`stack inspect <folder>` or, when it has a `plugin.json`, `plugin inspect <folder>` (both read-only: source, skills, files, digest); `stack list`; `plugin list`; `plan show`.
 
 ## Records to write
-Only through the commands: `stack attach`, `stack sync`, `stack approve`, `stack disable`, `stack enable`, `stack detach` (they write the local stack list and, with approval, the `plan` entry of `ops.json`). For a folder without `stack.json`, `stack attach` also writes one in the state folder (`stack list` shows its path); edit it only when the user asks for a different selection, a module or a plan file, then run `stack sync`.
+Only through the commands: `stack attach|sync|approve|disable|enable|detach` and `plugin add|remove` (they write Core's local lists and, with approval, the `plan` entry of `ops.json`). For a folder without `stack.json`, `stack attach` also writes one in the state folder (`stack list` shows its path); edit it only when the user asks for a different selection or a module, then run `stack sync`.
 
-## Commands
+## Commands for a stack
 1. `stack inspect <folder>`. Summarize it for the user.
-2. Ask for approval, separately for each that applies: running the stack's code (the user approves the shown `code_sha256`); handing the plan file to the stack (`plan_source`, relative to the workspace root).
-3. `stack attach <folder>`, adding `--approve-code <code_sha256>` and `--approve-plan` only for what the user approved.
+2. When it has code, ask whether to run it; the user approves the shown `code_sha256`.
+3. `stack attach <folder>`, adding `--approve-code <code_sha256>` only when the user agreed.
 4. Verify with `stack list`, `skill list` and `checkup`; report anything pending or any warning.
-5. Later: `stack sync` after the library changed (changed code stays off until `stack approve <name> --sha <new digest>`), `stack disable <name>` to turn it off without removing it and `stack enable <name>` to turn it on again, `stack detach <name>` to remove it (restores the previous plan entry). A turned-off stack still owns a plan file it was given; only `detach` gives it back, so tell the user.
+5. Later: `stack sync` after the folder changed (changed code stays off until `stack approve <name> --sha <new digest>`), `stack disable <name>` and `stack enable <name>`, `stack detach <name>`.
+
+## Commands for a plugin
+1. `plugin inspect <folder>`. Show the user what it declares (`steps`, `points`, skills, `plan_source`), its files and the digest.
+2. Ask for approval, separately for each that applies: running it (the shown `sha256`); handing the plan file to it (`plan_source`).
+3. `plugin add <folder> --approve <sha256>`, adding `--approve-plan` only when the user agreed to that.
+4. Verify with `plugin list` and `status`.
+5. Later: any change in its files makes it `broken` and its steps cannot be completed. Show the change; the user approves it again (`plugin inspect`, then `plugin add`) or asks to remove it (`plugin remove <name>`, which gives the plan file back).
 
 ## Ask the user when
-Always before running code or handing over the plan file, and whenever a command reports a conflict. Never pass `--approve-code` or `--approve-plan` without the user's approval of exactly what was shown.
+Always before running code or handing over the plan file, and whenever a command reports a conflict. Never pass `--approve-code`, `--approve` or `--approve-plan` without the user's approval of exactly what was shown.
 
-## Extension rules first
-An attached stack may define this procedure for its own stage. Run `ops --root <workspace> skill list`; if an attached skill covers it, read that `SKILL.md` completely first and follow it. The text below is Core's general fallback. An extension can deepen a stage; it cannot change limits, work records, or the need for user approval.
-
-Keep every attached skill internal; the only tool-facing Ops pointer remains `talk`.
+## Methods of plugins
+The program chooses methods: when `step begin` handed over a skill of a plugin for this step, work by it too. A method can deepen a stage; it cannot change limits, work records, or the need for user approval.

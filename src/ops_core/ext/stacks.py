@@ -11,7 +11,6 @@ from pathlib import Path
 
 from ops_core import __version__
 from ops_core.core.lock import lock_exclusive, replace_atomic, unlock
-from ops_core.ext import roles as role_rules
 from ops_core.ext.api import API_VERSION
 from ops_core.ext.registry import CORE_SETTING_KEYS
 from ops_core.plan import owner as plan_owner_mod
@@ -112,19 +111,9 @@ def _validated(data, path):
             raise ValueError("unsupported requirement: %r" % requirement)
         if _version_key(__version__) < _version_key(match.group(1)):
             raise ValueError("stack requires %s; this is %s" % (requirement, __version__))
-    if data.get("kind") not in (None, "extension", "library"):
-        raise ValueError("%s: kind is extension or library" % path)
-    roles = data.get("roles")
-    if roles is not None:
-        if not isinstance(roles, dict) or set(roles) - set(role_rules.ROLES):
-            raise ValueError("%s: roles maps %s to a skill folder" % (path, ", ".join(role_rules.ROLES)))
-        if (data.get("kind") or ("extension" if data.get("module") else "library")) != "extension":
-            raise ValueError("%s: only an extension brings roles; set kind to extension" % path)
-    plan_source = data.get("plan_source")
-    if plan_source is not None:
-        chosen = Path(plan_source)
-        if chosen.is_absolute() or ".." in chosen.parts or not chosen.name:
-            raise ValueError("plan_source must be a path below the workspace root")
+    for key in ("roles", "plan_source"):
+        if data.get(key):
+            raise ValueError("%s: %s belongs to a plugin (plugin.json and `plugin add`), not to an attached stack" % (path, key))
     return data
 
 
@@ -148,8 +137,6 @@ def _external_declaration(ctx, path, source):
         data["module"] = dict(data["module"], path=below(data["module"].get("path")))
     if data.get("code"):
         data["code"] = [below(item) for item in data["code"]]
-    if data.get("roles"):
-        data["roles"] = {role: below(item) for role, item in data["roles"].items()}
     return data
 
 
@@ -200,17 +187,6 @@ def _declared(source, data):
         for item in entry.get("policy") or []:
             policies.add(str(_inside(base, item)))
     return list(skills.values()), sorted(knowledge), sorted(policies)
-
-
-def _roles(source, data, skills):
-    """{role: path of its SKILL.md}; each must be one of the declared skills, so its content is recorded with them."""
-    known, found = {item["path"] for item in skills}, {}
-    for role, folder in sorted(((data or {}).get("roles") or {}).items()):
-        path = str(_inside(source, folder) / "SKILL.md")
-        if path not in known:
-            raise ValueError("role %r: %s is not one of the declared skills" % (role, folder))
-        found[role] = path
-    return found
 
 
 def _code_files(source, data):
@@ -273,16 +249,30 @@ def inspect_stack(ctx, source, name=None, external=None):
         "outside_root": not source.is_relative_to(root),
         "declared": declared,
         "module": (data or {}).get("module"),
-        "kind": (data or {}).get("kind"),
-        "plan_source": (data or {}).get("plan_source"),
         "skills": skills,
-        "roles": _roles(source, data, skills),
         "knowledge": knowledge,
         "policies": policies,
         "code_sha256": _digest(digest_input, lambda path, rel: True) if code else None,
         "code_files": len(code),
         "api_version": API_VERSION,
     }
+
+
+class CommandsOnly:
+    """What the code of an attached stack sees: it may add commands (with their settings). Anything Core would run by itself
+    belongs to a plugin, which has its own approval and fails closed."""
+
+    def __init__(self, registry, name):
+        self._registry, self._name = registry, name
+
+    def add_command(self, command):
+        self._registry.add_command(command)
+
+    def add_config_block(self, name, defaults):
+        self._registry.add_config_block(name, defaults)
+
+    def __getattr__(self, key):
+        raise RuntimeError("an attached stack may only add commands, not %s; make it a plugin (plugin.json, `plugin add`)" % key)
 
 
 class StackStore:
@@ -301,8 +291,6 @@ class StackStore:
                 stack["source"] = convert(stack["source"])
             for skill in stack.get("skills", []):
                 skill["path"] = convert(skill["path"])
-            if stack.get("roles"):
-                stack["roles"] = {role: convert(path) for role, path in stack["roles"].items()}
             for key in ("knowledge", "policies"):
                 if key in stack:
                     stack[key] = [convert(item) for item in stack[key]]
@@ -383,16 +371,8 @@ class StackStore:
             if stack is None:
                 raise KeyError("unknown stack: %s" % name)
             stack["enabled"] = bool(enabled)
-            if enabled:
-                self._refuse_conflict(data["stacks"])
             self._write(data)
             return dict(stack)
-
-    @staticmethod
-    def _refuse_conflict(stacks):
-        reason = role_rules.conflict([item for item in stacks if item.get("enabled", True)])
-        if reason:
-            raise ValueError(reason)
 
     def list(self):
         stacks = self.read()["stacks"]
@@ -437,27 +417,20 @@ class StackStore:
                 mine.add(declared)
             taken |= mine
 
-    def attach(self, source, name=None, approve_code=False, registry=None, approve_plan=False):
+    def attach(self, source, name=None, approve_code=False, registry=None):
         summary = inspect_stack(self.ctx, source, name)
         has_code = bool(summary["code_files"])
         summary["code_enabled"] = bool(has_code and approve_code)
         summary["approved_code_sha256"] = summary["code_sha256"] if summary["code_enabled"] else None
-        claim = None
-        if approve_plan:
-            if not summary["plan_source"]:
-                raise plan_owner_mod.PlanConflict("stack %r declares no plan file" % summary["name"])
-            claim = plan_owner_mod.claim_value(self.ctx, summary["name"], summary["plan_source"])
-            if not plan_owner_mod.settings_path(self.ctx.root).is_file():
-                raise plan_owner_mod.PlanConflict("settings file not found; run setup first")
-            summary["plan_previous"], summary["plan_written"] = claim
+        if (Path(summary["source"]) / "plugin.json").is_file():
+            raise ValueError("%s has a plugin.json: it is a plugin; use `plugin inspect` and `plugin add`" % summary["source"])
         existing = next((item for item in self.list() if item["name"] == summary["name"]), None)
         if existing is not None:
-            return self._attach_again(existing, summary, approve_code, approve_plan)
+            return self._attach_again(existing, summary, approve_code)
         with self._locked() as data:
             if any(item["name"] == summary["name"] for item in data["stacks"]):
                 raise ValueError("stack %r is already attached" % summary["name"])
             summary["enabled"] = True
-            self._refuse_conflict(data["stacks"] + [summary])
             if not summary["declared"]:
                 if self.declaration_path(summary["name"]).is_file():       # left over from an earlier attach: do not lose it
                     self._drop_declaration(summary)
@@ -465,31 +438,18 @@ class StackStore:
             data["stacks"].append(summary)
             self._name_skills(data["stacks"])
             self._write(data)
-            if claim:
-                try:
-                    plan_owner_mod.write_plan(self.ctx.root, claim[1])
-                except Exception:
-                    data["stacks"].pop()
-                    self._write(data)
-                    if not summary["declared"]:
-                        self._drop_declaration(summary)
-                    raise
         if registry is not None:
             self.register(summary, registry)
         return summary
 
-    def _attach_again(self, existing, summary, approve_code, approve_plan):
+    def _attach_again(self, existing, summary, approve_code):
         """Connecting the same folder once more changes nothing, except an approval given now for what was pending (§10.6).
         Changes in the folder are `sync`'s job."""
         if not existing.get("source") or Path(existing["source"]).resolve() != Path(summary["source"]):
             raise ValueError("stack %r is already attached from %s" % (summary["name"], existing.get("source")))
         name = summary["name"]
-        if approve_plan and summary["plan_source"] != existing.get("plan_source"):
-            raise plan_owner_mod.PlanConflict("stack %r now declares another plan file; run `stack sync` first" % name)
         if approve_code and summary["code_files"] and self.code_block_reason(existing):
             self.approve_code(name, summary["code_sha256"])        # only the digest the user reviewed
-        if approve_plan and existing.get("plan_written") is None:
-            self.approve_plan(name)
         return dict(self.get(name), already_attached=True)
 
     @staticmethod
@@ -554,11 +514,7 @@ class StackStore:
             raise RuntimeError("module %s was found outside the reviewed folder: %s" % (module["name"], origin))
         if getattr(imported, "API_VERSION", API_VERSION) != API_VERSION:
             raise RuntimeError("unsupported extension API version")
-        registry.registering = stack["name"]
-        try:
-            imported.register(registry)
-        finally:
-            registry.registering = None
+        imported.register(CommandsOnly(registry, stack["name"]))
 
     def detach(self, name, keep_plan=False):
         with self._locked() as data:
@@ -591,21 +547,6 @@ class StackStore:
             self._write(data)
             return dict(stack)
 
-    def approve_plan(self, name):
-        """Hand the plan file to this stack after the user approved its declaration."""
-        with self._locked() as data:
-            stack = next((item for item in data["stacks"] if item["name"] == name), None)
-            if stack is None:
-                raise KeyError("unknown stack: %s" % name)
-            if not stack.get("plan_source"):
-                raise plan_owner_mod.PlanConflict("stack %r declares no plan file" % name)
-            previous, value = plan_owner_mod.claim_value(self.ctx, name, stack["plan_source"])
-            before = stack.get("plan_previous") if stack.get("plan_written") is not None else previous
-            plan_owner_mod.write_plan(self.ctx.root, value)
-            stack["plan_previous"], stack["plan_written"] = before, value
-            self._write(data)
-            return dict(stack)
-
     def sync(self):
         """Refresh document hashes and disable code whose approved digest changed."""
         warnings = []
@@ -618,7 +559,7 @@ class StackStore:
                     stack["code_enabled"] = False
                     warnings.append("stack %s cannot be read; code is disabled: %s" % (stack["name"], exc))
                     continue
-                for key in ("skills", "roles", "knowledge", "policies", "outside_root", "declared", "module", "kind", "plan_source", "code_files"):
+                for key in ("skills", "knowledge", "policies", "outside_root", "declared", "module", "code_files"):
                     stack[key] = summary[key]
                 if edited:
                     stack["declaration_edited"] = True
@@ -631,12 +572,6 @@ class StackStore:
                     stack["code_sha256"] = summary["code_sha256"]
                     stack["code_enabled"] = False
                     warnings.append("stack %s code changed; code is disabled until reviewed again" % stack["name"])
-                written = stack.get("plan_written")
-                if written is not None and written.get("source") != summary["plan_source"]:
-                    warnings.append("stack %s now declares another plan file; approve it again" % stack["name"])
-            reason = role_rules.conflict([item for item in data["stacks"] if item.get("enabled", True)])
-            if reason:
-                warnings.append(reason)
             self._name_skills(data["stacks"])
             self._write(data)
         return warnings
