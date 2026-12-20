@@ -125,7 +125,12 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
                 out["messages"].append("%s already has checked rounds: it goes on as it began, without --diagnose" % work_id)
             else:
                 events.append(_mark_problem(ctx, store, work_id, diagnose))
-        out.update(round=rounds.current_round(events), next=with_methods(registry, step, rounds.next_step(events)))
+        limit = rounds.round_limit(events, ctx.config)
+        if not any("max_rounds" in event for event in events):      # the limit of this work is fixed here
+            store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now),
+                                   "note": "round limit: %d" % limit, "refs": [], "max_rounds": limit})
+        out.update(round=rounds.current_round(events, limit), max_rounds=limit,
+                   next=with_methods(registry, step, rounds.next_step(events)))
     elif work_id and diagnose is not None:      # only the cause is asked for: nothing is changed, so there is no round
         _mark_problem(ctx, store, work_id, diagnose)
         out["next"] = with_methods(registry, about_step, {"procedure": "diagnose-work", "then": ["answer"], "about": diagnose or None})

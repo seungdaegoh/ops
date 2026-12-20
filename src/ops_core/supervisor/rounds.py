@@ -2,7 +2,8 @@
 
 The agent makes the result and judges the criteria; this code counts the rounds, runs the checks of the attached extensions,
 records the verdict and names the next procedure, so the order does not depend on what the agent remembers. A round ends with
-one verdict. It fails once, whichever check was short, and `MAX_FAILS` failed rounds end the work.
+one verdict. It fails once, whichever check was short, and `max_rounds` failed rounds (setting, fixed when the work starts)
+end the work.
 
 Exit codes: 0 passed, 1 not passed (do what `next` says) or a plugin is broken, 2 usage error, 3 the rounds or the AI
 budget are used up (close the work as failed).
@@ -25,7 +26,6 @@ from ops_core.plugin.store import PluginStore
 from ops_core.supervisor.skills import broken_reasons, check_methods, with_methods
 from ops_core.work import record
 
-MAX_FAILS = 3
 CRITERIA = ("met", "unmet")
 CAUSES = ("clear", "unknown")
 STATUSES = ("pass", "fail", "need_agent")
@@ -42,9 +42,18 @@ def fail_count(events):
     return sum(1 for event in verdicts(events) if event["verdict"] == "fail")
 
 
-def current_round(events):
+def round_limit(events, config):
+    """The failed rounds that end this work: the number recorded with it, so a change of the setting never moves the limit of
+    a work that has started. The setting only for a work that has none yet."""
+    for event in events:
+        if "max_rounds" in event:
+            return event["max_rounds"]
+    return config["max_rounds"]
+
+
+def current_round(events, limit):
     """1 for the first attempt; every failed round adds one, up to the last allowed one."""
-    return min(fail_count(events) + 1, MAX_FAILS)
+    return min(fail_count(events) + 1, limit)
 
 
 def problem_of(events):
@@ -289,7 +298,7 @@ def judge(criteria, results):
     return "need_agent" if any(row["status"] == "need_agent" for row in results) else "pass"
 
 
-def decide(verdict, criteria, cause, results, round_no, solving=False):
+def decide(verdict, criteria, cause, results, round_no, limit, solving=False):
     """The next procedure, from the verdict alone. `procedure` comes first, `then` the ones after it. A work that solves a problem
     is fixed by `solve-problem` in every round, any other work by `improve-result`."""
     if verdict == "pass":
@@ -299,7 +308,7 @@ def decide(verdict, criteria, cause, results, round_no, solving=False):
         return {"round": round_no, "procedure": "extension-review", "then": ["step verify"],
                 "plugins": [row["plugin"] for row in asking],
                 "result_files": [row["result_file"] for row in asking if row.get("result_file")]}
-    if round_no >= MAX_FAILS:
+    if round_no >= limit:
         return {"round": round_no, "procedure": "finalize-work", "then": [], "outcome": "failed"}
     steps = ["solve-problem" if solving else "improve-result", "execute-task", "verify-result"]     # change how the result is made, then make it again; with or without an extension
     silent = criteria == "met" and not any(row.get("instructions") for row in results if row["status"] == "fail")
@@ -346,7 +355,8 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
     state = _open_work(store, step, work_id)
     work_id = state["work_id"]
     events = store.read_events(work_id)
-    done, round_no, problem = verdicts(events), current_round(events), problem_of(events)
+    limit = round_limit(events, ctx.config)
+    done, round_no, problem = verdicts(events), current_round(events, limit), problem_of(events)
     out = {"step": step, "work_id": work_id, "criteria": criteria, "verdict": None, "round": round_no}
     broken = broken_reasons(registry, step)
     if broken:                    # nothing runs and no round is counted: a gate that fails open is no gate
@@ -354,7 +364,7 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 1
     check_methods(registry, step)
-    if fail_count(events) >= MAX_FAILS or (done and done[-1]["next"].get("outcome") == "failed"):
+    if fail_count(events) >= limit or (done and done[-1]["next"].get("outcome") == "failed"):
         out.update(verdict="fail", rounds_left=0, next=next_step(events), messages=["the rounds are used up: close the work as failed"])
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 3
@@ -373,12 +383,12 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
     if any(row.pop("timed_out", False) for row in results):      # that thread may still print: keep it out of the answer
         sys.stdout = sys.stderr
     verdict = judge(criteria, results)
-    following = decide(verdict, criteria, cause, results, round_no, solving=problem is not None)
+    following = decide(verdict, criteria, cause, results, round_no, limit, solving=problem is not None)
     exhausted = verdict != "pass" and budget_exhausted(ctx, registry)
     if exhausted:                 # rounds may be left, but there is no budget to use them
         following = {"round": round_no, "procedure": "finalize-work", "then": [], "outcome": "failed"}
     versions = {row["name"]: row["sha256"] for row in plugin_versions(registry, step)}
-    event = {"event_type": "verify", "at": record.iso(ctx.now), "round": round_no, "criteria": criteria, "cause": cause, "verdict": verdict,
+    event = {"event_type": "verify", "at": record.iso(ctx.now), "round": round_no, "max_rounds": limit, "criteria": criteria, "cause": cause, "verdict": verdict,
              "next": following, "means": means_record, "means_changed": means_changed, "artifacts": files,
              "plugins": [dict(row, name=row["plugin"], sha256=versions[row["plugin"]]) for row in results]}
     if store.append(work_id, event, guard=lambda st: st["status"] == "running" and st["event_count"] == len(events)) is None:
@@ -388,7 +398,7 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
         messages.append("the means did not change since the last failed round: change how the result is made, not only the result")
     if exhausted:
         messages.append("the AI budget is used up: close the work as failed")
-    left = 0 if exhausted else MAX_FAILS - fail_count(events) - (verdict == "fail")
+    left = 0 if exhausted else limit - fail_count(events) - (verdict == "fail")
     out.update(verdict=verdict, rounds_left=left, next=with_methods(registry, step, following),
                results=results, artifacts=len(files), means_changed=means_changed, messages=messages)
     print(json.dumps(out, ensure_ascii=False, indent=2), file=real_stdout)

@@ -31,6 +31,7 @@ DEFAULTS = {
     "fixed_zones": {},
     "state_dir": None,
     "extensions": [],
+    "max_rounds": 3,             # failed checks that end one work; fixed when the work starts
     "entry_points": False,       # true: also load plug-ins installed with an entry point in group ops_core.extensions
     "user_time": {},
 }
@@ -147,4 +148,7 @@ def load_config(root, config_path=None, layers=(), cwd=None, environ=None):
             sources.append(("server settings", server_path.resolve()))
     data["limits"] = normalize_limits(data.get("limits"))
     data["daily_limits"] = normalize_limits(data.get("daily_limits"))
+    rounds = data.get("max_rounds")
+    if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1:
+        raise ConfigError("max_rounds must be a whole number of 1 or more, got %r" % (rounds,))
     return Config(data, sources)

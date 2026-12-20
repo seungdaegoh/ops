@@ -16,7 +16,7 @@ Nothing of its own. It names the next item and the next procedure; that procedur
 2. Check what the user approved: scope, limits, time. Never go beyond them, and never ask the user to change a limit.
 3. Hand the item to `execute-task`, then its result to `verify-result`. Inside the item `step begin` and `step verify` print the round and `next`: carry out `procedure`, then each one in `then`, and nothing else in between. When several items ran, combine their results and have `verify-result` check the combined result against the criteria of the request.
 4. When `next` is `finalize-work`, close the item and take the next one. A prerequisite or criterion changed: `review-plan`. A limit reached, an approval missing or nothing left that can proceed: stop and `finalize-work`.
-5. The program counts the rounds and ends the work after three failed ones. Do not start another work for the same item to get more rounds; a retry is the user's choice.
+5. The program counts the rounds and ends the work after `max_rounds` failed ones (`step begin` prints the number; 3 unless the user set it in `ops.json`). The setting is the user's: never change it yourself. Do not start another work for the same item to get more rounds; a retry is the user's choice.
 6. Every work that was opened is closed by `finalize-work`; the request as a whole is reported by `talk`.
 
 ## Ask the user when

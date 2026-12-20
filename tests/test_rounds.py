@@ -87,6 +87,38 @@ class RoundsWithoutExtensionTest(CommandCase):
         self.assertEqual(self.open_sessions()["open_works"], [])
 
 
+class MaxRoundsSettingTest(CommandCase):
+    def setting(self, value):
+        (self.root / "ops.json").write_text(json.dumps({"max_rounds": value}), encoding="utf-8")
+
+    def fail(self):
+        return self.ok("step", "verify", "work", "--criteria", "unmet", code=1)
+
+    def test_the_setting_gives_more_rounds(self):
+        self.setting(5)
+        self.assertEqual(self.begin()["max_rounds"], 5)
+        rows = [self.fail() for _ in range(5)]
+        self.assertEqual([(row["round"], row["rounds_left"]) for row in rows], [(1, 4), (2, 3), (3, 2), (4, 1), (5, 0)])
+        self.assertEqual((rows[3]["next"]["procedure"], rows[4]["next"]["outcome"]), ("improve-result", "failed"))
+        self.assertEqual(self.ok("step", "verify", "work", "--criteria", "met", code=3)["verdict"], "fail")
+
+    def test_a_started_work_keeps_its_limit(self):
+        self.setting(2)
+        self.begin()
+        self.fail()
+        self.setting(9)                      # raised in the middle of the work: it does not count
+        again = self.ok("step", "begin", "work", "--task", "T-1")
+        self.assertEqual((again["max_rounds"], again["round"]), (2, 2))
+        self.assertEqual(self.fail()["rounds_left"], 0)
+
+    def test_a_wrong_value_stops_the_command(self):
+        for value in (0, -1, 2.5, "7", True, None):
+            self.setting(value)
+            result = self.cli("step", "begin", "talk")
+            self.assertNotEqual(result.returncode, 0, value)
+            self.assertIn("max_rounds", result.stderr + result.stdout)
+
+
 class NoCompletionWithoutAPassTest(CommandCase):
     def test_every_way_to_a_completion_is_refused_and_nothing_is_closed(self):
         work_id = self.begin()["work_id"]

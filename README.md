@@ -24,8 +24,8 @@ A small, dependency-free core for tracking AI-assisted work: **work records**, a
 selects the next approved item. `execute-task` makes an output result and
 `verify-result` checks it against the task's criteria. Inside an item the program
 keeps the order: `step verify` records each round and prints what comes next
-(improve how the result is made, make it again, check it again), at most three
-rounds. The finished item returns to `orchestrate`, which can continue or stop.
+(improve how the result is made, make it again, check it again), at most `max_rounds`
+rounds (default 3). The finished item returns to `orchestrate`, which can continue or stop.
 Once the required results are ready, `verify-result` checks the combined
 result against the request. If the overall goal is unmet and work remains
 within scope, the flow returns to `plan`. Otherwise `talk` reports the result
@@ -144,9 +144,9 @@ records one verdict with the hashes of the result files (default: every file in 
 | Exit | Meaning | `next` |
 |---|---|---|
 | 0 | both checks passed | `finalize-work`, outcome `completed` |
-| 1 | not passed | `improve-result` → `execute-task` → `verify-result`; `diagnose-work` first when the cause is unknown; `extension-review` when a plugin needs the agent's review (this costs no round); after the third failed round `finalize-work`, outcome `failed` |
+| 1 | not passed | `improve-result` → `execute-task` → `verify-result`; `diagnose-work` first when the cause is unknown; `extension-review` when a plugin needs the agent's review (this costs no round); after the last failed round (`max_rounds`, default 3) `finalize-work`, outcome `failed` |
 | 2 | usage error, nothing recorded | |
-| 3 | three rounds already failed, or the token or AI-hour budget is used up | `finalize-work`, outcome `failed` |
+| 3 | the rounds are already used up, or the token or AI-hour budget is used up | `finalize-work`, outcome `failed` |
 
 A work of an autonomous step is closed as `completed` only after a pass: `step end`, `work finish` and a plan item saved as
 `completed` are refused (exit 1) when there is none, when a checked file changed since, or when the plugins changed. `failed`
