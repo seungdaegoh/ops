@@ -8,7 +8,7 @@ from ops_core.ext.api import Cycle, Step
 BUILTIN_CYCLE = Cycle("core", [Step("talk", "attended"), Step("work", "autonomous")], handoff="plan item id", builtin=True)
 
 CORE_SETTING_KEYS = ("limits", "daily_limits", "timezone", "reset", "user_time", "mode", "state_dir", "extensions",
-                     "policy_version", "plan", "check_timeout_seconds")
+                     "policy_version", "plan", "check_timeout_seconds", "max_rounds")
 
 
 STAGE_POINTS = ("begin", "verify", "improve")     # `begin` runs in `step begin`, the others in `step verify`
