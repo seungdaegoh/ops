@@ -12,6 +12,8 @@ The user's request naming a skill (or a problem a skill caused) and the plugin o
 A plan item whose `acceptance` is the completion criteria; a copy of the skill in the work folder. The original is changed only at the end, with the user's consent.
 
 ## Commands
+Something new that Core must run (a check, a step at the start, a method for a procedure) is not a change of skill text: follow `create-extension`.
+
 1. Settle the completion criteria and the test input. When one is missing, ask the user and stop.
 2. When the user dictated the exact change, the skill file is the target: show the difference, apply it after they agree, and check it as below without a copy.
 3. Otherwise copy the skill into the work folder; the copy is the means. Never use the original of a plugin as the means.

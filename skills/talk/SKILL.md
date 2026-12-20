@@ -37,6 +37,8 @@ Sort the request into one intent. The internal skills run in the order shown. `j
 
 In a `run` or `solve` request the program sets the order inside an item: `step begin` and `step verify` print the round and `next`, and you do exactly that (`improve-result` then `execute-task` then `verify-result` after a shortfall, `diagnose-work` first when its cause is unknown). Begin a `solve` with `step begin <step> --task <id> --diagnose <work_id>`: its `next` starts with the cause, and every round repairs with `solve-problem`. Begin a `diagnose` with `step begin talk --diagnose <work_id>` (an open conversation goes on): answer the cause and change nothing. A plugin is run by the program, not chosen by you: `step begin` prints the text of every skill its plugins bring in `plugins`, and `next.skills` names the one that brings the method of a procedure. Read that file and work by it together with the procedure. `orchestrate` chooses the items, and `review-plan` when a prerequisite changed. These are not separate intents.
 
+A request to extend an extension (a rule, a procedure, a check, its own way of doing a step) is `create-extension` when something new is added, also to an extension that exists, and `improve-extension` when the text of an existing skill changes. You run every plugin and stack command yourself; the user only says what they want and approves what you show.
+
 `retry` is reached three ways: the user asks; after a failed, blocked or stopped result you offer the targets and they pick; `status` shows a target with new evidence. Retry never starts by itself. If the target is unclear, ask.
 
 ## 3. Common rules
@@ -58,4 +60,4 @@ In a `run` or `solve` request the program sets the order inside an item: `step b
 
 ## 5. Finishing
 
-Show the status first, then the report. Report every `warning:` line the commands printed. The reply is for the user: it never names a command, an internal skill or a check, and a question to the user is its last line, written the way the host asks you to mark one. If the required cycle or collector is unavailable, say so and continue only with the Core-only behaviour the user asked for. Then `step end talk` if it is still open.
+Keep guidance to the user to the minimum: what they must decide or do and what they need to know, nothing about how you work; explain more when they ask. Show the status first, then the report. Report every `warning:` line the commands printed. The reply is for the user: it never names a command, an internal skill or a check, and a question to the user is its last line, written the way the host asks you to mark one. If the required cycle or collector is unavailable, say so and continue only with the Core-only behaviour the user asked for. Then `step end talk` if it is still open.

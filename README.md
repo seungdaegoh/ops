@@ -182,6 +182,9 @@ ops --root . plugin list
 ops --root . plugin remove quality                       # gives back a plan file it was given
 ```
 
+The user does not type these commands. Asked to create or extend an extension, the agent writes the plugin, runs them itself
+and asks only for the approval.
+
 `steps` names the steps it applies to (`["*"]` is every step, `talk` included). Its module registers one handler for each
 point it declares with `registry.add_stage_handler(point, handler)`:
 
