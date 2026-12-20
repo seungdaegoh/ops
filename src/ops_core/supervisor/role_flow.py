@@ -117,8 +117,11 @@ def run(ctx, registry, args):
         return _cancel(ctx, store, state, args)
     if state.get("pending_role"):
         raise ValueError("collect the pending role first: " + state["pending_role"]["dispatch_id"])
-    if args.procedure not in PROCEDURES or args.procedure == "extension-review" or not args.input.strip():
-        raise ValueError("a paired procedure and nonempty input are required")
+    if args.procedure not in PROCEDURES or args.procedure == "extension-review":
+        raise ValueError("nothing was dispatched: %r is not a procedure. Name the procedure, not the role or the skill: %s"
+                         % (args.procedure, ", ".join(p for p in PROCEDURES if p != "extension-review")))
+    if not args.input.strip():
+        raise ValueError("nothing was dispatched: --input is empty")
     step = state["entrypoint"]
     if args.procedure == "diagnose-work" and step == "talk" and state.get("diagnoses"):
         about = state["diagnoses"]["work_id"]
