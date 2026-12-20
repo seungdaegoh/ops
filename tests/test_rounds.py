@@ -29,8 +29,20 @@ class CommandCase(TempRoot):
         self.assertEqual(result.returncode, code, result.stderr + result.stdout)
         return json.loads(result.stdout)
 
+    def follow(self, work_id, *procedures):
+        """Dispatch and collect the specialist role of each procedure."""
+        for procedure in procedures:
+            ticket = self.ok("step", "role", work_id, procedure, "--input", "v1", "--option", "1", "--reason", "r")
+            self.ok("step", "collect", work_id, ticket["dispatch_id"], "--extension", "evidence")
+
     def begin(self, task="T-1"):
-        self.ok("plan", "upsert", "--item", json.dumps({"id": task, "title": "x", "status": "ready", "acceptance": ["a"], "target": "out"}))
+        item = json.dumps({"id": task, "title": "x", "status": "ready", "acceptance": ["a"], "target": "out"})
+        if "planning method" in self.cli("plan", "upsert", "--item", item).stderr:     # a plugin plans its own way
+            talk = self.ok("step", "begin", "talk")["work_id"]
+            self.follow(talk, "plan")
+            self.ok("plan", "upsert", "--item", item)      # saved while the work that planned it is open
+            self.ok("step", "end", "talk")
+        self.ok("plan", "upsert", "--item", item)
         begun = self.ok("step", "begin", "work", "--task", task)
         self.out = Path(begun["target"])
         (self.out / "report.md").write_text("one\n", encoding="utf-8")
@@ -345,13 +357,14 @@ def improve(ctx, request, verdict):
         folder = make_plugin(self.root / "quality", "quality", self.MODULE, roles=("improve",), points=("verify", "improve"))
         sha = self.ok("plugin", "inspect", str(folder))["sha256"]
         self.ok("plugin", "add", str(folder), "--approve", sha)
-        self.begin()
+        work_id = self.begin()["work_id"]
         short = self.ok("step", "verify", "work", "--criteria", "met", code=1)
         self.assertEqual((short["results"][0]["plugin"], short["results"][0]["score"]), ("quality", 40))
         self.assertIn("total line", short["results"][0]["instructions"])
         self.assertTrue(Path(short["next"]["skills"]["improve-result"][0]["path"]).as_posix().endswith("improve-quality/SKILL.md"))
         self.assertEqual(self.cli("step", "end", "work").returncode, 1)
         (self.out / "report.md").write_text("total: 3\n", encoding="utf-8")
+        self.follow(work_id, "improve-result")
         self.assertEqual(self.ok("step", "verify", "work", "--criteria", "met")["results"][0]["score"], 90)
         self.ok("step", "end", "work")
 

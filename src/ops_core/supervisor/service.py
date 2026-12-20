@@ -2,7 +2,7 @@
 from ops_core.ledger import gate, usage, user_time
 from ops_core.plan import PlanStore, sync_view
 from ops_core.plan.owner import PlanConflict, plan_owner
-from ops_core.supervisor import completion
+from ops_core.supervisor import role_gate, completion
 from ops_core.supervisor.workflow import step_kind
 from ops_core.work import record
 
@@ -60,6 +60,9 @@ def save_plan_item(ctx, item, registry=None):
         prior = next((row for row in store.list() if row["id"] == item.get("id")), None)
         if registry.plan_checks:
             registry.check_plan_item(ctx, item, prior)
+        refused = role_gate.plan_refusal(registry, record.Store(ctx, registry), item, prior)
+        if refused:
+            raise PlanConflict("the item is not saved: %s" % refused)
         if item.get("status") == "completed" and not (prior and prior["status"] == "completed"):
             work_ids = list(dict.fromkeys(list(item.get("work_ids") or []) + list((prior or {}).get("work_ids") or [])))
             refused = completion.item_refusal(ctx, registry, record.Store(ctx, registry), work_ids)

@@ -67,12 +67,18 @@ def add_arguments(top):
     p.add_argument("--reason")
     p.add_argument("--input", required=True, help="shared original input or immutable reference")
     p.add_argument("--use-code", action="store_true", help="run the selected plugin's optional role handler")
+    p.add_argument("--repeat-code", action="store_true", help="run it again after an earlier start; only with the user's yes")
     p = step.add_parser("collect", help="record the evidence of a dispatched role")
     p.add_argument("work_id")
     p.add_argument("dispatch_id")
     p.add_argument("--core")
     p.add_argument("--extension")
     p.add_argument("--comparison")
+    p.add_argument("--partial", action="store_true", help="keep the one side that returned; the role stays pending")
+    p = step.add_parser("cancel", help="give up a dispatched role; it does not count as done")
+    p.add_argument("work_id")
+    p.add_argument("dispatch_id")
+    p.add_argument("--reason", required=True)
     p = step.add_parser("begin", help="apply the time rule of the step's kind and start (or reuse) its work; prints work_id")
     p.add_argument("step")
     p.add_argument("--task", action="append", help="plan item id (repeat); the work is linked to it")
@@ -283,7 +289,7 @@ def _plan(ctx, args, registry=None):
 
 
 def _step(ctx, registry, args):
-    if args.step_cmd in ("role", "collect"):
+    if args.step_cmd in ("role", "collect", "cancel"):
         from ops_core.supervisor import role_flow
         _print(role_flow.run(ctx, registry, args))
         return 0

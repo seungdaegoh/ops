@@ -88,7 +88,7 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
     if view_path:
         view_path = view_path.resolve()
         if config is not None:
-            view_value = os.path.relpath(view_path, root)
+            view_value = Path(os.path.relpath(view_path, root)).as_posix()
             config["plan"] = {"view": view_value}
         else:
             current_view = (ctx.config.get("plan") or {}).get("view")
@@ -140,7 +140,7 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
     if view_path and ctx.config.get("plan") is None:
         from dataclasses import replace
         from ops_core.core.config import Config, deep_merge
-        data = deep_merge(ctx.config.data, {"plan": {"view": os.path.relpath(view_path, root)}})
+        data = deep_merge(ctx.config.data, {"plan": {"view": Path(os.path.relpath(view_path, root)).as_posix()}})
         ctx = replace(ctx, config=Config(data, ctx.config.sources))
     view_result = sync_view(ctx, PlanStore(ctx).list(), path=effective_view)
     skill_tools = [] if tools == "none" else tools

@@ -1,10 +1,17 @@
-"""Dispatch a role on an open work. The AI host executes the returned jobs in separate contexts."""
+"""Dispatch a role on an open work. The AI host executes the returned jobs in separate contexts.
+
+Core fixes what both sides are given (input, its digest, the output folder of each) and keeps what came back. It does not
+isolate anything itself: for option 2 the host has to give each job its own context.
+"""
 import json
+from pathlib import Path
 from uuid import uuid4
 
 from ops_core.ext.roles import PROCEDURES
 from ops_core.supervisor import rounds, skills
 from ops_core.work import record
+
+SIDES = ("core", "extension")
 
 
 def _save(ctx, store, state, note, **fields):
@@ -16,18 +23,87 @@ def _save(ctx, store, state, note, **fields):
     return saved
 
 
+def _result(pending, **more):
+    method = pending.get("method") or {}
+    return dict(dispatch_id=pending["dispatch_id"], procedure=pending["procedure"], plugin=method.get("plugin"),
+                round=pending.get("round"), **more)
+
+
+def _input_sha(ctx, text):
+    """The digest of the input when it names one file, else None: then the text itself is the fixed input."""
+    try:
+        path = rounds.locate(ctx, text)
+        return rounds.sha256_of(path) if path.is_file() else None
+    except OSError:
+        return None
+
+
 def _collect(ctx, store, state, args):
     pending = state.get("pending_role")
-    if not pending or pending["dispatch_id"] != args.dispatch_id or pending.get("running_code"):
+    given = {key: getattr(args, key) for key in SIDES + ("comparison",) if getattr(args, key) is not None}
+    if not pending or pending["dispatch_id"] != args.dispatch_id:
+        for event in store.read_events(args.work_id):
+            done = event.get("role_result")
+            if done and done["dispatch_id"] == args.dispatch_id and given and given in (
+                    done.get("submitted"), {k: done[k] for k in SIDES + ("comparison",) if k in done}):
+                return {"dispatch_id": args.dispatch_id, "recorded": True, "already": True}
         raise ValueError("no matching role ready for collection")
+    if pending.get("running_code"):
+        raise ValueError("no matching role ready for collection: its code did not report back; see `work status`, then `step cancel`")
     expected = set(pending["actors"])
     if len(expected) == 2:
         expected.add("comparison")
-    result = {key: getattr(args, key) for key in ("core", "extension", "comparison") if getattr(args, key) is not None}
-    if set(result) != expected or not all(text.strip() for text in result.values()):
+    held = pending.get("partial") or {}
+    changed = [key for key in given if key in held and held[key] != given[key]]
+    if changed:
+        raise ValueError("already collected and not replaced: %s" % ", ".join(changed))
+    result = dict(held, **given)
+    if not set(result) <= expected or not all(text.strip() for text in result.values()):
         raise ValueError("provide nonempty evidence for exactly: " + ", ".join(sorted(expected)))
-    _save(ctx, store, state, "role results collected", role_result=dict(result, dispatch_id=args.dispatch_id))
+    if pending.get("input_sha256") and _input_sha(ctx, pending["input"]) != pending["input_sha256"]:
+        raise ValueError("the input changed since the dispatch: cancel it and dispatch the new version")
+    if set(result) != expected:
+        if not args.partial:
+            raise ValueError("provide nonempty evidence for exactly: %s (keep one side with --partial)" % ", ".join(sorted(expected)))
+        if "comparison" in result:
+            raise ValueError("a comparison needs both sides")
+        _save(ctx, store, state, "role result kept", role_dispatch=dict(pending, partial=result))
+        return {"dispatch_id": args.dispatch_id, "recorded": False, "kept": sorted(result), "waiting": sorted(expected - set(result))}
+    _save(ctx, store, state, "role results collected",
+          role_result=_result(pending, input_sha256=pending.get("input_sha256"), submitted=given, **result))
     return {"dispatch_id": args.dispatch_id, "recorded": True}
+
+
+def _cancel(ctx, store, state, args):
+    pending = state.get("pending_role")
+    if not pending or pending["dispatch_id"] != args.dispatch_id:
+        raise ValueError("no such pending role")
+    if not args.reason.strip():
+        raise ValueError("--reason says why it is cancelled")
+    _save(ctx, store, state, "role cancelled: %s" % args.reason,
+          role_result=_result(pending, cancelled=args.reason, code_started=bool(pending.get("running_code") or "code_result" in pending),
+                              **(pending.get("partial") or {})))
+    return {"dispatch_id": args.dispatch_id, "cancelled": True}
+
+
+def _code_ran(events, procedure, plugin):
+    """Whether this plugin's code was already started for this procedure on this work and may have had an outside effect."""
+    for event in events:
+        done, ticket = event.get("role_result"), event.get("role_dispatch")
+        for row, used in ((done, done and (done.get("code_started") or done.get("error"))),
+                          (ticket, ticket and ticket.get("running_code"))):
+            if used and row.get("procedure") == procedure and (row.get("plugin") or (row.get("method") or {}).get("plugin")) == plugin:
+                return True
+    return False
+
+
+def _paths(ctx, dispatch_id, actors):
+    base = Path(ctx.root) / ".ops-roles" / dispatch_id
+    found = {}
+    for actor in actors:
+        (base / actor).mkdir(parents=True, exist_ok=True)
+        found[actor] = str(base / actor)
+    return found
 
 
 def run(ctx, registry, args):
@@ -37,6 +113,8 @@ def run(ctx, registry, args):
         raise ValueError("a role needs a running work")
     if args.step_cmd == "collect":
         return _collect(ctx, store, state, args)
+    if args.step_cmd == "cancel":
+        return _cancel(ctx, store, state, args)
     if state.get("pending_role"):
         raise ValueError("collect the pending role first: " + state["pending_role"]["dispatch_id"])
     if args.procedure not in PROCEDURES or args.procedure == "extension-review" or not args.input.strip():
@@ -59,17 +137,25 @@ def run(ctx, registry, args):
             raise ValueError("extension must select --option 1 or 2 and give --reason")
     elif args.option is not None or args.reason is not None or args.use_code:
         raise ValueError("Core alone takes no option, reason or plugin code")
-    actors = {None: ["core"], 1: ["extension"], 2: ["core", "extension"]}[args.option]
-    ticket = dict(dispatch_id=uuid4().hex, procedure=args.procedure, actors=actors, selected_option=args.option,
-                  selection_reason=args.reason, input=args.input, method=method)
-    jobs = {actor: {"input": args.input, "procedure": args.procedure} for actor in actors}
-    if method:
-        jobs["extension"]["skill"] = method["path"]
+    events = store.read_events(args.work_id)
+    handler = None
     if args.use_code:
-        handler = next((r["handler"] for r in rounds._for_step(registry, "role", step)
-                        if r["name"] == method["plugin"]), None)
+        handler = next((r["handler"] for r in rounds._for_step(registry, "role", step) if r["name"] == method["plugin"]), None)
         if not handler:
             raise ValueError("this plugin has no approved role handler")
+        if _code_ran(events, args.procedure, method["plugin"]) and not args.repeat_code:
+            raise ValueError("this plugin's code was already started for %s on this work: check what it did, ask the user, "
+                             "then pass --repeat-code" % args.procedure)
+    actors = {None: ["core"], 1: ["extension"], 2: ["core", "extension"]}[args.option]
+    ticket = dict(dispatch_id=uuid4().hex, procedure=args.procedure, actors=actors, selected_option=args.option,
+                  selection_reason=args.reason, input=args.input, input_sha256=_input_sha(ctx, args.input), method=method,
+                  round=rounds.fail_count(events) + 1)
+    outputs = _paths(ctx, ticket["dispatch_id"], actors)
+    jobs = {actor: {"input": args.input, "input_sha256": ticket["input_sha256"], "procedure": args.procedure,
+                    "output_dir": outputs[actor]} for actor in actors}
+    if method:
+        jobs["extension"]["skill"] = method["path"]
+    if handler:
         state = _save(ctx, store, state, "role code started", role_dispatch=dict(ticket, running_code=True))
         request = dict(point="role", work_id=args.work_id, step=step, role=method["role"],
                        procedure=args.procedure, input=args.input, dispatch_id=ticket["dispatch_id"])
@@ -80,7 +166,7 @@ def run(ctx, registry, args):
             ticket["code_result"] = json.loads(json.dumps(answer, allow_nan=False))
             jobs["extension"]["code_result"] = ticket["code_result"]
         except Exception as exc:
-            _save(ctx, store, state, "role code failed", role_result={"dispatch_id": ticket["dispatch_id"], "error": str(exc)})
+            _save(ctx, store, state, "role code failed", role_result=_result(ticket, error=str(exc), code_started=True))
             raise ValueError("role code failed: %s" % exc) from exc
     _save(ctx, store, state, "role dispatched", role_dispatch=ticket)
     return {"dispatch_id": ticket["dispatch_id"], "jobs": jobs, "isolation_required": args.option == 2}

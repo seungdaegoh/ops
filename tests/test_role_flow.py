@@ -25,7 +25,8 @@ class RoleFlowTest(PluginCase):
             self.assertNotEqual(self.cli(*args, *extra).returncode, 0)
         dispatch = self.ok(*args, "--option", "2", "--reason", "conflicting evidence")
         self.assertTrue(dispatch["isolation_required"])
-        self.assertEqual(dispatch["jobs"]["core"], {"input": "snapshot", "procedure": "diagnose-work"})
+        self.assertEqual(dispatch["jobs"]["core"]["input"], "snapshot")
+        self.assertNotIn("skill", dispatch["jobs"]["core"])
         self.assertIn("skill", dispatch["jobs"]["extension"])
         self.assertNotEqual(self.cli("step", "verify", "work", "--criteria", "met").returncode, 0)
         collect = ("step", "collect", wid, dispatch["dispatch_id"], "--extension", "method A")
@@ -49,11 +50,11 @@ def register(registry):
             self.ok("step", "collect", wid, dispatch["dispatch_id"], "--extension", "evidence")
 
     def test_failure_is_reported_and_does_not_fall_back(self):
+        wid = self.begin()["work_id"]
         self.add(self.make(roles=("plan",), points=("role",), module="""
 def register(registry):
     registry.add_stage_handler("role", lambda ctx, request: {})
 """))
-        wid = self.begin()["work_id"]
         failed = self.cli("step", "role", wid, "plan", "--option", "1", "--reason", "known",
                           "--input", "v1", "--use-code")
         self.assertNotEqual(failed.returncode, 0)

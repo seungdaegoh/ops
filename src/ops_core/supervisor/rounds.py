@@ -366,6 +366,10 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 1
     check_methods(registry, step)
+    from ops_core.supervisor import role_gate      # here, because the gate reads this module
+    skipped = role_gate.before_check(registry, state, events)
+    if skipped:
+        raise ValueError(role_gate.ask(skipped))
     if fail_count(events) >= limit or (done and done[-1]["next"].get("outcome") == "failed"):
         out.update(verdict="fail", rounds_left=0, next=next_step(events), messages=["the rounds are used up: close the work as failed"])
         print(json.dumps(out, ensure_ascii=False, indent=2))
