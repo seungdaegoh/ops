@@ -356,6 +356,8 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
     work_id = state["work_id"]
     events = store.read_events(work_id)
     limit = round_limit(events, ctx.config)
+    if state.get("pending_role"):
+        raise ValueError("collect the pending role results with step collect before verification")
     done, round_no, problem = verdicts(events), current_round(events, limit), problem_of(events)
     out = {"step": step, "work_id": work_id, "criteria": criteria, "verdict": None, "round": round_no}
     broken = broken_reasons(registry, step)

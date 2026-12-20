@@ -59,6 +59,20 @@ def add_arguments(top):
     p.add_argument("name", nargs="?")
 
     step = top.add_parser("step", help="begin, verify, end and check one step: time rule, work record, rounds and accounting").add_subparsers(dest="step_cmd", required=True)
+    p = step.add_parser("role", help="dispatch a Core procedure and its approved role method")
+    p.add_argument("work_id")
+    p.add_argument("procedure")
+    p.add_argument("--plugin", help="required when multiple methods apply")
+    p.add_argument("--option", type=int, choices=(1, 2))
+    p.add_argument("--reason")
+    p.add_argument("--input", required=True, help="shared original input or immutable reference")
+    p.add_argument("--use-code", action="store_true", help="run the selected plugin's optional role handler")
+    p = step.add_parser("collect", help="record the evidence of a dispatched role")
+    p.add_argument("work_id")
+    p.add_argument("dispatch_id")
+    p.add_argument("--core")
+    p.add_argument("--extension")
+    p.add_argument("--comparison")
     p = step.add_parser("begin", help="apply the time rule of the step's kind and start (or reuse) its work; prints work_id")
     p.add_argument("step")
     p.add_argument("--task", action="append", help="plan item id (repeat); the work is linked to it")
@@ -269,6 +283,10 @@ def _plan(ctx, args, registry=None):
 
 
 def _step(ctx, registry, args):
+    if args.step_cmd in ("role", "collect"):
+        from ops_core.supervisor import role_flow
+        _print(role_flow.run(ctx, registry, args))
+        return 0
     if args.step_cmd == "begin":
         return steps.begin(ctx, registry, args.step, tasks=args.task, title=args.title, mode=args.mode,
                            retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose, means=args.means)

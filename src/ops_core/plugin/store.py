@@ -97,12 +97,17 @@ def inspect_plugin(ctx, source):
         if _version_key(__version__) < _version_key(wanted[5:]):
             raise ValueError("plugin requires %s; this is %s" % (requirement, __version__))
     module = data.get("module")
-    if not isinstance(module, dict) or not module.get("name") or not module.get("path"):
-        raise ValueError("%s: module needs a name and a path; without code it is a stack, not a plugin" % path)
-    code = [_below(source, item) for item in _text_list(data, "code", [module["path"]])]
-    module_path = _below(source, module["path"])
-    if not any(module_path == folder or module_path.is_relative_to(folder) for folder in code):
-        raise ValueError("module.path must be inside the declared code folders")
+    if module is None:
+        if not data.get("skills") or data.get("code") or data.get("points") or data.get("plan_source") is not None:
+            raise ValueError("a skill-only plugin needs skills and cannot declare code, points or plan_source")
+        code = []
+    else:
+        if not isinstance(module, dict) or not module.get("name") or not module.get("path"):
+            raise ValueError("%s: module needs a name and a path" % path)
+        code = [_below(source, item) for item in _text_list(data, "code", [module["path"]])]
+        module_path = _below(source, module["path"])
+        if not any(module_path == folder or module_path.is_relative_to(folder) for folder in code):
+            raise ValueError("module.path must be inside the declared code folders")
     declared = data.get("skills") or {}
     if not isinstance(declared, dict) or set(declared) - set(roles.ROLES):
         raise ValueError("%s: skills maps %s to a skill folder" % (path, ", ".join(roles.ROLES)))
@@ -132,13 +137,15 @@ def inspect_plugin(ctx, source):
     for relative, file in sorted((item.relative_to(source).as_posix(), item) for item in found):
         digest.update(relative.encode("utf-8") + b"\0" + file.read_bytes() + b"\0")
     return {"name": _name(data.get("name") or source.name), "version": data.get("version"), "source": str(source),
-            "module": {"name": module["name"], "path": module["path"]}, "skills": skills, "steps": steps, "points": points,
+            "module": module and {"name": module["name"], "path": module["path"]}, "skills": skills, "steps": steps, "points": points,
             "plan_source": plan_source, "files": sorted(item.relative_to(source).as_posix() for item in found),
             "sha256": digest.hexdigest()}
 
 
 def _run_register(summary, registry):
     """Import the module of an approved folder and let it register under the plugin's name."""
+    if summary["module"] is None:
+        return
     folder = (Path(summary["source"]) / summary["module"]["path"]).resolve()
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))

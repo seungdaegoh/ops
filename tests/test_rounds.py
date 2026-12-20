@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -20,7 +21,8 @@ class CommandCase(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00"):
         self.write_settings()
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now + TZ, *args],
-                              cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+                              cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin",
+                                             **({"APPDATA": os.environ["APPDATA"]} if os.name == "nt" and "APPDATA" in os.environ else {})}, capture_output=True, text=True)
 
     def ok(self, *args, code=0, **kw):
         result = self.cli(*args, **kw)
@@ -347,7 +349,7 @@ def improve(ctx, request, verdict):
         short = self.ok("step", "verify", "work", "--criteria", "met", code=1)
         self.assertEqual((short["results"][0]["plugin"], short["results"][0]["score"]), ("quality", 40))
         self.assertIn("total line", short["results"][0]["instructions"])
-        self.assertTrue(short["next"]["skills"]["improve-result"][0]["path"].endswith("improve-quality/SKILL.md"))
+        self.assertTrue(Path(short["next"]["skills"]["improve-result"][0]["path"]).as_posix().endswith("improve-quality/SKILL.md"))
         self.assertEqual(self.cli("step", "end", "work").returncode, 1)
         (self.out / "report.md").write_text("total: 3\n", encoding="utf-8")
         self.assertEqual(self.ok("step", "verify", "work", "--criteria", "met")["results"][0]["score"], 90)

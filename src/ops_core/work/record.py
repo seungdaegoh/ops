@@ -115,6 +115,10 @@ def fold(events):
             for ref in event.get("refs", []):
                 if ref not in state["refs"]:
                     state["refs"].append(ref)
+            if "role_dispatch" in event:
+                state["pending_role"] = event["role_dispatch"]
+            if "role_result" in event:
+                state.pop("pending_role", None)
         elif kind == "diagnose":
             state["diagnoses"] = {"work_id": event.get("about")}
         elif kind == "verify":

@@ -166,7 +166,7 @@ is changed. `step begin <step> --task <id> --diagnose [<work_id>]` solves it: `n
 
 #### Plugins: what Core runs itself
 
-A plugin is a folder with `plugin.json`, code and skills:
+A plugin declares its methods in `plugin.json`. Code is optional. Here is a plugin with handlers:
 
 ```json
 {"name": "quality", "version": "0.1.0", "api_version": 1,
@@ -190,9 +190,47 @@ point it declares with `registry.add_stage_handler(point, handler)`:
 
 | Point | Handler | Returns |
 |---|---|---|
+| `role` | `role(ctx, request)` | nonempty JSON object for the Extension AI, only on explicit `step role --use-code` |
 | `begin` | `begin(ctx, request)` | None or `{"message", "instructions"}`; an error means the step does not start |
 | `verify` | `verify(ctx, request)` | `{"status": "pass" \| "fail" \| "need_agent", "score": 72, "message", "instructions", "result_file"}`; only the status is required, an error is a fail |
 | `improve` | `improve(ctx, request, verdict)` | text: what to change in the means, after its own fail |
+
+### Role workflow
+
+A skill-only plugin needs no Python module. Omit `module`, `code`, `points` and `plan_source`. Inspection, approval and file digest checks still apply.
+
+```json
+{"name":"reports","api_version":1,"steps":["work"],"skills":{"diagnose":"skills/diagnose"}}
+```
+
+The Extension AI reads the role SKILL and selects 1 for specialist work alone or 2 for two independent views.
+Record the reason before execution. For a running work, use the following commands with actual IDs and evidence.
+
+```sh
+ops --root . step role WORK_ID diagnose-work --input snapshot-v1 --option 2 --reason "Conflicting source records"
+ops --root . step collect WORK_ID DISPATCH_ID --core "Core finding and evidence" --extension "Specialist finding and evidence" --comparison "Differences and conclusion"
+```
+
+Use only `--extension` for option 1. With no matching role omit the option and reason and collect only `--core`.
+When multiple approved methods apply, dispatch each separately with `--plugin NAME`. Use stable input references, since
+work checkpoints retain inputs, reasons and results. The host runs each returned job. For option 2 use separate contexts,
+input copies and output paths, never exposing Core output to the specialist. If isolation is unavailable, stop before dispatch.
+The CLI checks required submissions and blocks verification and completion while a dispatch is pending. It cannot inspect
+AI context isolation or verify the truth of evidence. Existing workflows without a dispatch retain their usual verification rules.
+
+For optional calculations, declare a module and include `role` in `points`. Register a bounded, repeat-safe function:
+
+```python
+def register(registry):
+    registry.add_stage_handler("role", calculate)
+
+def calculate(ctx, request):
+    return {"input_length": len(request["input"])}
+```
+
+Only add `--use-code` to the dispatch when the SKILL needs it. The handler receives `point`, `work_id`, `step`, `procedure`,
+`role`, `input` and `dispatch_id`. Its result goes only to the extension job. A timeout stops waiting, so avoid irreversible
+side effects. A handler error is recorded and stops dispatch. The separate `verify` handler still decides quality.
 
 `skills` maps a role to a skill folder. `step begin` prints the text of each of them and notes their digests in the work
 record; `next.skills` names the one for the current procedure.
@@ -253,6 +291,12 @@ A pause of `user_time.away_minutes` (default 10) or more counts 1 minute and dro
 charged by another step is not charged twice, a step that was never ended counts up to its last turn, and a change to a
 watched file made outside the steps costs the conversation that ended with it (never below `external_change_minutes`).
 Without a log for the project the wall-clock rules stay.
+
+## Ask Ops to add expertise
+
+In `talk`, describe the expertise you want to reuse. For example, “Create an extension that finds and fixes table errors in my weekly reports.”
+
+You can ask `create-extension` for help today. Automatic generation of a complete role-based skill set from this request is planned. For this example, Ops would prepare a diagnosis skill and a repair skill, each with its own entry file and any supporting instructions. You would review the proposed behavior and permissions before approving installation.
 
 ## Plugin or stack
 

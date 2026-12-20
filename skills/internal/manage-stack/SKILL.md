@@ -1,6 +1,6 @@
 # Internal procedure: manage-stack
 
-Attach a stack, or add a plugin. A **stack** is a folder of documents the agent may read (skills, knowledge, policy); code in it may only add commands. A **plugin** is a folder with `plugin.json`, code and skills that Core runs itself: checks of results, steps at the start of a work, the method of a procedure, optionally the plan file. A folder is one or the other. Never edit the folder or `ops.json` yourself.
+Attach a stack, or add a plugin. A **stack** is a folder of documents the agent may read (skills, knowledge, policy); code in it may only add commands. A **plugin** is a folder with `plugin.json`, optional code and skills that Core runs itself: checks of results, steps at the start of a work, the method of a procedure, optionally the plan file. A folder is one or the other. Never edit the folder or `ops.json` yourself.
 
 ## Input
 The user's request to attach, add, list, sync, turn off or on, detach or remove, with the folder or the name.

@@ -48,6 +48,8 @@ def needs_pass(ctx, registry, store, state):
 def refusal(ctx, registry, store, work_id):
     """Why this work must not be completed now, or None."""
     state = store.load(work_id)
+    if state.get("pending_role"):
+        return "collect the pending role results with step collect before completion"
     if not needs_pass(ctx, registry, store, state):
         return None
     step = state["entrypoint"]
