@@ -12,7 +12,7 @@ The plan (or items) to review and the reason: new constraints, a result, a doubt
 A new revision of each changed item (`plan upsert`; prior revisions stay); `plan view add` entries for each view that differs; nothing else.
 
 ## Commands
-Review goal, `acceptance`, order, dependencies, risks, required evidence. Core's quiet check first, then the handed-over method of a plugin if there is one, then merge: keep what both agree on; where they differ, keep both in `plan view add` and let the user decide. If a plugin or stack owns the plan file, `plan upsert` is refused: write only the views.
+Review goal, `acceptance`, order, dependencies, risks, required evidence. Follow the entry skill's role workflow. For option 2 compare the independent views: keep what both agree on; where they differ, keep both in `plan view add` and let the user decide. If a plugin or stack owns the plan file, `plan upsert` is refused: write only the views.
 
 ## Ask the user when
 Two views differ in a way that changes scope, order or cost; an item needs `acceptance` that cannot be inferred.

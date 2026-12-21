@@ -9,7 +9,7 @@ from pathlib import Path
 from ops_core.core.files import iter_files
 from ops_core.ledger import user_time
 from ops_core.ext.roles import applies
-from ops_core.supervisor import rounds
+from ops_core.supervisor import role_gate, rounds
 from ops_core.work.record import RecordError
 
 
@@ -45,9 +45,31 @@ def needs_pass(ctx, registry, store, state):
     return bool(kind == "attended" and checked and _made_output(ctx, store, state))
 
 
+def _skipped_roles(ctx, registry, store, state):
+    """The diagnosis a conversation was asked for, or the report of a work that made a result."""
+    events = store.read_events(state["work_id"])
+    step = state["entrypoint"]
+    if state.get("diagnoses") and not rounds.verdicts(events) and user_time.declared_kind(
+            user_time.deep_settings(ctx), registry, step, strict=False) == "attended":
+        about = state["diagnoses"]["work_id"]
+        return role_gate.missing(registry, store.load(about)["entrypoint"] if about else "work", events, ["diagnose-work"])
+    done = rounds.verdicts(events)
+    if done and done[-1]["verdict"] == "pass" and needs_pass(ctx, registry, store, state):
+        return role_gate.missing(registry, step, role_gate.since_last_check(events), ["finalize-work"])
+    return []
+
+
 def refusal(ctx, registry, store, work_id):
     """Why this work must not be completed now, or None."""
     state = store.load(work_id)
+    if state.get("pending_role"):
+        return "collect the pending role results with step collect before completion"
+    try:
+        skipped = _skipped_roles(ctx, registry, store, state)
+    except ValueError as exc:          # a changed skill is not a reason to go on without it
+        return str(exc)
+    if skipped:
+        return role_gate.ask(skipped)
     if not needs_pass(ctx, registry, store, state):
         return None
     step = state["entrypoint"]

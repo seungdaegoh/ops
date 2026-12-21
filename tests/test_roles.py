@@ -29,10 +29,13 @@ class WhichMethodTest(RoleCase):
     def test_a_solve_skill_takes_the_place_in_every_round(self):
         self.plugin("rep", ("diagnose", "solve", "improve"))
         begun = self.solve()
+        wid = begun["work_id"]
         self.assertEqual((begun["next"]["procedure"], begun["next"]["then"]), ("diagnose-work", ["solve-problem", "execute-task", "verify-result"]))
         self.assertEqual(self.names(begun["next"]), {"diagnose-work": ["rep:diagnose"], "solve-problem": ["rep:solve"]})
+        self.follow(wid, "diagnose-work", "solve-problem")
         again = self.ok("step", "verify", "work", "--criteria", "unmet", code=1)["next"]      # it still shows: the cause was wrong
         self.assertEqual((again["procedure"], again["then"]), ("diagnose-work", ["solve-problem", "execute-task", "verify-result"]))
+        self.follow(wid, "diagnose-work", "solve-problem")
         known = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "clear", code=1)["next"]
         self.assertEqual((known["round"], known["procedure"], known["then"]), (3, "solve-problem", ["execute-task", "verify-result"]))
         self.assertEqual(self.names(known), {"solve-problem": ["rep:solve"]})
@@ -49,10 +52,12 @@ class WhichMethodTest(RoleCase):
 
     def test_other_work_is_improved_not_solved(self):
         self.plugin("rep", ("solve", "improve", "diagnose"))
-        self.assertEqual(self.begin()["next"], {"round": 1, "procedure": "execute-task", "then": ["verify-result"]})
+        begun = self.begin()
+        self.assertEqual(begun["next"], {"round": 1, "procedure": "execute-task", "then": ["verify-result"]})
         short = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "clear", code=1)["next"]
         self.assertEqual((short["procedure"], self.names(short)), ("improve-result", {"improve-result": ["rep:improve"]}))
         self.assertNotIn("read", short)
+        self.follow(begun["work_id"], "improve-result")
         unclear = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "unknown", code=1)["next"]
         self.assertEqual(self.names(unclear), {"diagnose-work": ["rep:diagnose"], "improve-result": ["rep:improve"]})
 
@@ -128,6 +133,7 @@ class DiagnoseTest(RoleCase):
         self.assertEqual(self.names(asked["next"]), {"diagnose-work": ["rep:diagnose"]})
         self.assertEqual([row["role"] for row in asked["plugins"][0]["skills"]], ["diagnose"])
         self.assertNotIn("round", asked)
+        self.follow(asked["work_id"], "diagnose-work")
         self.ok("step", "end", "talk")
 
     def test_an_unknown_work_or_another_step_starts_nothing(self):

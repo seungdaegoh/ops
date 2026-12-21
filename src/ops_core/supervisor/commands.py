@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ops_core.ext import scaffold
 from ops_core.ext.stacks import StackStore, inspect_stack
+from ops_core.plugin import draft as plugin_draft
 from ops_core.plugin.store import PluginStore, Refused, inspect_plugin
 from ops_core.plan import PlanStore
 from ops_core.plan.order import readiness
@@ -47,6 +48,11 @@ def add_arguments(top):
     p.add_argument("source")
     p.add_argument("--approve", metavar="SHA256", required=True, help="the digest the user reviewed (see inspect)")
     p.add_argument("--approve-plan", action="store_true", help="hand the plan file to the plugin as it declares")
+    p = plugin.add_parser("draft", help="write the files of a new skill-only plugin; registers nothing, overwrites nothing")
+    p.add_argument("folder")
+    p.add_argument("--role", action="append", required=True, help="a role the request needs; repeat for more")
+    p.add_argument("--step", action="append", help="a step it takes part in (default: work)")
+    p.add_argument("--name")
     plugin.add_parser("list", help="plugins and whether they are active or broken")
     p = plugin.add_parser("remove", help="remove a plugin; only when the user asks")
     p.add_argument("name")
@@ -59,6 +65,26 @@ def add_arguments(top):
     p.add_argument("name", nargs="?")
 
     step = top.add_parser("step", help="begin, verify, end and check one step: time rule, work record, rounds and accounting").add_subparsers(dest="step_cmd", required=True)
+    p = step.add_parser("role", help="dispatch a Core procedure and its approved role method")
+    p.add_argument("work_id")
+    p.add_argument("procedure")
+    p.add_argument("--plugin", help="required when multiple methods apply")
+    p.add_argument("--option", type=int, choices=(1, 2))
+    p.add_argument("--reason")
+    p.add_argument("--input", required=True, help="shared original input or immutable reference")
+    p.add_argument("--use-code", action="store_true", help="run the selected plugin's optional role handler")
+    p.add_argument("--repeat-code", action="store_true", help="run it again after an earlier start; only with the user's yes")
+    p = step.add_parser("collect", help="record the evidence of a dispatched role")
+    p.add_argument("work_id")
+    p.add_argument("dispatch_id")
+    p.add_argument("--core")
+    p.add_argument("--extension")
+    p.add_argument("--comparison")
+    p.add_argument("--partial", action="store_true", help="keep the one side that returned; the role stays pending")
+    p = step.add_parser("cancel", help="give up a dispatched role; it does not count as done")
+    p.add_argument("work_id")
+    p.add_argument("dispatch_id")
+    p.add_argument("--reason", required=True)
     p = step.add_parser("begin", help="apply the time rule of the step's kind and start (or reuse) its work; prints work_id")
     p.add_argument("step")
     p.add_argument("--task", action="append", help="plan item id (repeat); the work is linked to it")
@@ -185,6 +211,8 @@ def _plugin(ctx, args):
     store = PluginStore(ctx)
     if args.plugin_cmd == "inspect":
         _print(dict(inspect_plugin(ctx, args.source), current_plan=read_plan(ctx.root)))
+    elif args.plugin_cmd == "draft":
+        _print(plugin_draft.draft(ctx, args.folder, args.role, steps=args.step or ["work"], name=args.name))
     elif args.plugin_cmd == "add":
         _print(dict(store.add(args.source, args.approve, approve_plan=args.approve_plan), plan=read_plan(ctx.root)))
     elif args.plugin_cmd == "list":
@@ -269,6 +297,10 @@ def _plan(ctx, args, registry=None):
 
 
 def _step(ctx, registry, args):
+    if args.step_cmd in ("role", "collect", "cancel"):
+        from ops_core.supervisor import role_flow
+        _print(role_flow.run(ctx, registry, args))
+        return 0
     if args.step_cmd == "begin":
         return steps.begin(ctx, registry, args.step, tasks=args.task, title=args.title, mode=args.mode,
                            retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose, means=args.means)

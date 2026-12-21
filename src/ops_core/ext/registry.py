@@ -11,7 +11,7 @@ CORE_SETTING_KEYS = ("limits", "daily_limits", "timezone", "reset", "user_time",
                      "policy_version", "plan", "check_timeout_seconds", "max_rounds")
 
 
-STAGE_POINTS = ("begin", "verify", "improve")     # `begin` runs in `step begin`, the others in `step verify`
+STAGE_POINTS = ("begin", "verify", "improve", "role")  # role is opt-in via step role --use-code
 
 
 class Registry:

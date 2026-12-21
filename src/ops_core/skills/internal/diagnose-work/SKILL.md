@@ -13,7 +13,7 @@ A diagnosis attached to the item: `plan upsert` with a short note in `open_quest
 `{"problem": "...", "cause": "...", "confidence": "confirmed|likely|unknown", "where": "means|target|input|outside", "evidence": ["..."], "reproduce": "how to make the problem show", "before": "what was seen"}`
 
 ## Commands
-Asked only why something failed: `step begin talk --diagnose <work_id>`, find the cause, answer; repair nothing. Asked to solve it: `step begin <step> --task <id> --diagnose <work_id>` and follow `next`. `work status`, `plan show`, `ledger show`, `ledger time`, `skill list`. Then: (1) Core's quiet check of the records, (2) the handed-over method of a plugin if there is one, (3) merge, keeping both views, (4) save with `plan view add` (see `plan`). Named by `next` inside a running work: change nothing, keep the cause and its evidence as a checkpoint of that work, then go on with `then`.
+Asked only why something failed: `step begin talk --diagnose <work_id>`, find the cause, answer; repair nothing. Asked to solve it: `step begin <step> --task <id> --diagnose <work_id>` and follow `next`. `work status`, `plan show`, `ledger show`, `ledger time`, `skill list`. Use the entry skill's role workflow. Compare independent views only for option 2. Save applicable views with `plan view add` (see `plan`). Named by `next` inside a running work: change nothing, keep the cause and its evidence as a checkpoint of that work, then go on with `then`.
 
 Make the problem show before you explain it; a cause you could not test is `likely`, and without evidence it is `unknown`.
 

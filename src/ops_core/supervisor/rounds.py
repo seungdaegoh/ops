@@ -356,6 +356,8 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
     work_id = state["work_id"]
     events = store.read_events(work_id)
     limit = round_limit(events, ctx.config)
+    if state.get("pending_role"):
+        raise ValueError("collect the pending role results with step collect before verification")
     done, round_no, problem = verdicts(events), current_round(events, limit), problem_of(events)
     out = {"step": step, "work_id": work_id, "criteria": criteria, "verdict": None, "round": round_no}
     broken = broken_reasons(registry, step)
@@ -364,6 +366,10 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 1
     check_methods(registry, step)
+    from ops_core.supervisor import role_gate      # here, because the gate reads this module
+    skipped = role_gate.before_check(registry, state, events)
+    if skipped:
+        raise ValueError(role_gate.ask(skipped))
     if fail_count(events) >= limit or (done and done[-1]["next"].get("outcome") == "failed"):
         out.update(verdict="fail", rounds_left=0, next=next_step(events), messages=["the rounds are used up: close the work as failed"])
         print(json.dumps(out, ensure_ascii=False, indent=2))
