@@ -66,3 +66,20 @@ def register(registry):
         self.assertNotEqual(self.cli("step", "end", "talk").returncode, 0)
         self.ok("step", "collect", wid, ticket["dispatch_id"], "--core", "checked v1")
         self.ok("step", "end", "talk")
+
+    def test_instruction_and_diff_are_recorded(self):
+        wid = self.begin()["work_id"]
+        target = self.root / "tracked.txt"
+        target.write_text("before\n", encoding="utf8")
+        d = self.ok("step", "role", wid, "plan", "--input", "snapshot", "--trace-file", "tracked.txt")
+        target.write_text("after\n", encoding="utf8")
+        claim = json.dumps({"actor": "core", "instruction": "read source", "action": "revised", "evidence": "tracked.txt"})
+        self.ok("step", "collect", wid, d["dispatch_id"], "--core", "done", "--applied-instruction", claim)
+        events = list((self.root / "ops" / "work").rglob("events.jsonl"))
+        all_events = [json.loads(line) for f in events for line in f.read_text(encoding="utf8").splitlines()]
+        dispatch = next(e["role_dispatch"] for e in all_events if "role_dispatch" in e)
+        result = next(e["role_result"] for e in all_events if "role_result" in e)
+        self.assertIn("sha256", dispatch["skill_versions"]["core"])
+        self.assertEqual(result["applied_instructions"][0]["action"], "revised")
+        self.assertIn("+after", result["changes"][0]["diff"])
+        self.assertNotEqual(result["changes"][0]["before_sha256"], result["changes"][0]["after_sha256"])

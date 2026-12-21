@@ -186,6 +186,7 @@ class SkillUseTest(PluginCase):
     def passed(self):
         self.add(make_plugin(self.root / "one", "one", roles=("improve",)))
         work_id = self.begin()["work_id"]
+        self.follow(work_id, "improve-result")
         self.ok("step", "verify", "work", "--criteria", "met")
         return work_id
 
@@ -199,11 +200,12 @@ class SkillUseTest(PluginCase):
 
     def test_a_note_about_a_skill_is_kept_and_is_no_pass(self):
         self.add(make_plugin(self.root / "one", "one", roles=("improve",)))
-        self.begin()
+        wid = self.begin()["work_id"]
         refused = self.cli("step", "end", "work", "--applied", "one/improve: used")
         self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.follow(wid, "improve-result")
         self.ok("step", "verify", "work", "--criteria", "met")
-        self.ok("step", "end", "work", "--not-needed", "one/improve: passed the first time")
+        self.ok("step", "end", "work", "--applied", "one/improve: passed the first time")
         self.assertIn("passed the first time", self.events())
 
 

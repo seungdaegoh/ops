@@ -53,7 +53,8 @@ class WhichMethodTest(RoleCase):
     def test_other_work_is_improved_not_solved(self):
         self.plugin("rep", ("solve", "improve", "diagnose"))
         begun = self.begin()
-        self.assertEqual(begun["next"], {"round": 1, "procedure": "execute-task", "then": ["verify-result"]})
+        self.assertEqual((begun["next"]["round"], begun["next"]["procedure"]), (1, "improve-result"))
+        self.follow(begun["work_id"], "improve-result")
         short = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "clear", code=1)["next"]
         self.assertEqual((short["procedure"], self.names(short)), ("improve-result", {"improve-result": ["rep:improve"]}))
         self.assertNotIn("read", short)
@@ -63,7 +64,8 @@ class WhichMethodTest(RoleCase):
 
     def test_p28_without_a_diagnose_role_core_finds_the_cause(self):
         self.plugin("rep", ("improve",))
-        self.begin()
+        begun = self.begin()
+        self.follow(begun["work_id"], "improve-result")
         short = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "unknown", code=1)["next"]
         self.assertEqual(short["procedure"], "diagnose-work")
         self.assertNotIn("diagnose-work", short.get("skills", {}))
@@ -100,7 +102,8 @@ class RefusedRolesTest(RoleCase):
 
     def test_a_changed_role_skill_stops_the_work_and_is_not_replaced(self):
         self.plugin("rep", ("solve", "improve"))
-        self.begin()
+        begun_work = self.begin()
+        self.follow(begun_work["work_id"], "improve-result")
         path = self.root / "rep/skills/solve-rep/SKILL.md"
         approved = path.read_text(encoding="utf-8")
         path.write_text(approved + "x", encoding="utf-8")

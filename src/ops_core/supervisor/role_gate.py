@@ -32,7 +32,7 @@ def missing(registry, step, events, procedures):
 
 def before_check(registry, state, events):
     """The role procedures of this round that the next `step verify` needs."""
-    following = rounds.next_step(events)
+    following = rounds.next_step(events, registry, state["entrypoint"])
     named = [following["procedure"]] + list(following.get("then", []))
     needed = [p for p in BEFORE_CHECK if p in named]
     if not rounds.verdicts(events):

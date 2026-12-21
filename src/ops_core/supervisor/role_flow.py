@@ -4,6 +4,8 @@ Core fixes what both sides are given (input, its digest, the output folder of ea
 isolate anything itself: for option 2 the host has to give each job its own context.
 """
 import json
+import hashlib
+import difflib
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,6 +14,35 @@ from ops_core.supervisor import rounds, skills
 from ops_core.work import record
 
 SIDES = ("core", "extension")
+
+
+def _tracked(root, name):
+    path = (Path(root) / name).resolve()
+    if not path.is_relative_to(Path(root).resolve()) or not path.is_file():
+        raise ValueError("trace file must be an existing file inside the workspace: " + name)
+    data = path.read_bytes()
+    if len(data) > 1024 * 1024:
+        raise ValueError("trace file is larger than 1 MiB")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("trace file must be UTF-8 text")
+    return {"path": name, "sha256": hashlib.sha256(data).hexdigest(), "text": text}
+
+
+def _claims(args, pending):
+    claims = []
+    for raw in args.applied_instruction:
+        try:
+            item = json.loads(raw)
+        except ValueError:
+            raise ValueError("applied-instruction must be a JSON object")
+        if not isinstance(item, dict) or set(item) != {"actor", "instruction", "action", "evidence"}:
+            raise ValueError("applied-instruction needs actor, instruction, action and evidence")
+        if item["actor"] not in pending["actors"] or not all(isinstance(v, str) and v.strip() for v in item.values()):
+            raise ValueError("applied-instruction fields must be nonempty text and actor must be assigned")
+        claims.append(item)
+    return claims
 
 
 def _save(ctx, store, state, note, **fields):
@@ -69,8 +100,16 @@ def _collect(ctx, store, state, args):
             raise ValueError("a comparison needs both sides")
         _save(ctx, store, state, "role result kept", role_dispatch=dict(pending, partial=result))
         return {"dispatch_id": args.dispatch_id, "recorded": False, "kept": sorted(result), "waiting": sorted(expected - set(result))}
+    claims = _claims(args, pending)
+    changes = []
+    for before in pending.get("tracked_files", []):
+        after = _tracked(ctx.root, before["path"])
+        changes.append({"path": before["path"], "before_sha256": before["sha256"], "after_sha256": after["sha256"],
+                        "diff": "".join(difflib.unified_diff(before["text"].splitlines(True), after["text"].splitlines(True),
+                                                              fromfile="before/" + before["path"], tofile="after/" + before["path"]))})
     _save(ctx, store, state, "role results collected",
-          role_result=_result(pending, input_sha256=pending.get("input_sha256"), submitted=given, **result))
+          role_result=_result(pending, input_sha256=pending.get("input_sha256"), submitted=given,
+                              applied_instructions=claims, changes=changes, **result))
     return {"dispatch_id": args.dispatch_id, "recorded": True}
 
 
@@ -150,7 +189,13 @@ def run(ctx, registry, args):
             raise ValueError("this plugin's code was already started for %s on this work: check what it did, ask the user, "
                              "then pass --repeat-code" % args.procedure)
     actors = {None: ["core"], 1: ["extension"], 2: ["core", "extension"]}[args.option]
-    ticket = dict(dispatch_id=uuid4().hex, procedure=args.procedure, actors=actors, selected_option=args.option,
+    core_path = skills.core_skill_root() / "internal" / args.procedure / "SKILL.md"
+    skill_versions = {"core": {"path": str(core_path), "sha256": hashlib.sha256(core_path.read_bytes()).hexdigest()}}
+    if method:
+        skill_versions["extension"] = {"path": method["path"],
+            "sha256": hashlib.sha256(Path(method["path"]).read_bytes()).hexdigest()}
+    tracked_files = [_tracked(ctx.root, name) for name in args.trace_file]
+    ticket = dict(skill_versions=skill_versions, tracked_files=tracked_files, dispatch_id=uuid4().hex, procedure=args.procedure, actors=actors, selected_option=args.option,
                   selection_reason=args.reason, input=args.input, input_sha256=_input_sha(ctx, args.input), method=method,
                   round=rounds.fail_count(events) + 1)
     outputs = _paths(ctx, ticket["dispatch_id"], actors)

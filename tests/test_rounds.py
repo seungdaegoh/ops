@@ -358,6 +358,7 @@ def improve(ctx, request, verdict):
         sha = self.ok("plugin", "inspect", str(folder))["sha256"]
         self.ok("plugin", "add", str(folder), "--approve", sha)
         work_id = self.begin()["work_id"]
+        self.follow(work_id, "improve-result")
         short = self.ok("step", "verify", "work", "--criteria", "met", code=1)
         self.assertEqual((short["results"][0]["plugin"], short["results"][0]["score"]), ("quality", 40))
         self.assertIn("total line", short["results"][0]["instructions"])

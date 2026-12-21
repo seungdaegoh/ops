@@ -136,6 +136,15 @@ repeats only the accounting. `checkup` and `ledger sync` also list anything left
 
 ### Rounds and the pass record
 
+In ordinary work, an applicable `skills.improve` mapping makes round 1 start with
+`improve-result` → `execute-task` → `verify-result`. The specialist chooses option 1 or 2 and may
+recommend measuring the original means unchanged. Without an improvement method the first round
+starts at `execute-task`. A verification handler alone does not change that order. A solve request starts with diagnosis.
+
+Collect each assigned improvement role before execution. Core refuses `step verify` until it has
+those results for the round. The host is responsible for the order of actions outside the CLI and
+for isolating the two views in option 2.
+
 `step begin` of an autonomous step prints `round` and `next`, the procedure that comes first. After each attempt
 `step verify <step> --criteria met|unmet [--cause clear|unknown] [--artifact <path>]` takes the agent's own verdict on the
 criteria, runs the checks of the plugins (also when the criteria are unmet, so every round has its score), and
@@ -196,6 +205,12 @@ point it declares with `registry.add_stage_handler(point, handler)`:
 | `improve` | `improve(ctx, request, verdict)` | text: what to change in the means, after its own fail |
 
 ### Role workflow
+
+To trace a role, pass `--trace-file <path>` to `step role` for each existing UTF-8 workspace file
+to compare (up to 1 MiB each). The work record stores the original text and a diff, so only include files
+suitable for that record. On final collection, repeat `--applied-instruction` with a JSON object
+containing `actor`, `instruction`, `action` and `evidence` for each participant. These optional
+statements can be checked against the recorded SKILL hashes and file changes. They are self-reported.
 
 A skill-only plugin needs no Python module. Omit `module`, `code`, `points` and `plan_source`. Inspection, approval and file digest checks still apply.
 

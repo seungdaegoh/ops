@@ -17,7 +17,7 @@ Something new that Core must run (a check, a step at the start, a method for a p
 1. Settle the completion criteria and the test input. When one is missing, ask the user and stop.
 2. When the user dictated the exact change, the skill file is the target: show the difference, apply it after they agree, and check it as below without a copy.
 3. Otherwise copy the skill into the work folder; the copy is the means. Never use the original of a plugin as the means.
-4. Save the plan item with `plan upsert`, then `step begin work --task <id> --means <copy>` and follow `next`. Round 1 makes the test result with the unchanged copy and runs `step verify`; from round 2 the copy is changed and the result made again.
+4. Save the plan item with `plan upsert`, then `step begin work --task <id> --means <copy>` and follow `next`. When `next` names `improve-result`, dispatch and collect each assigned improvement role before running the copy, including on round 1. The specialist can choose an unchanged baseline. Without an improvement role, run the unchanged copy first. Verify the result in every round.
 5. Passed: show the difference to the original, apply it only after the user agrees; then a plugin is approved again (`plugin inspect`, `plugin add`) and a stack is synced (`stack sync`).
 6. Failed after the last round: leave the original as it is and report the copy and the score of each round. `step restore-means work` brings back the copy of the best round.
 

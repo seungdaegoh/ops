@@ -23,7 +23,7 @@ from ops_core.plan import PlanStore, project
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor import means as means_files
 from ops_core.plugin.store import PluginStore
-from ops_core.supervisor.skills import broken_reasons, check_methods, with_methods
+from ops_core.supervisor.skills import broken_reasons, check_methods, methods, with_methods
 from ops_core.work import record
 
 CRITERIA = ("met", "unmet")
@@ -68,10 +68,15 @@ def first_step(solving=False):
     return {"round": 1, "procedure": "execute-task", "then": ["verify-result"]}
 
 
-def next_step(events):
+def next_step(events, registry=None, step=None):
     """What the work has to do now: the answer of its last check, or the first attempt."""
     done = verdicts(events)
-    return done[-1]["next"] if done else first_step(problem_of(events) is not None)
+    if done:
+        return done[-1]["next"]
+    solving = problem_of(events) is not None
+    if not solving and registry is not None and methods(registry, step, "improve-result"):
+        return {"round": 1, "procedure": "improve-result", "then": ["execute-task", "verify-result"]}
+    return first_step(solving)
 
 
 # ---------------------------------------------------------------- the files that are judged

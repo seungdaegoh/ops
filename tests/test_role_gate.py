@@ -28,6 +28,8 @@ class OrderTest(Base):
     def test_named_roles_are_required_each_round(self):
         self.add(self.make(roles=("improve", "report"), points=(), module=""))
         wid = self.begin()["work_id"]
+        self.assertIn("improve-result", self.check("unmet").stderr)
+        self.collect(wid, self.role(wid, "improve-result"))
         self.assertEqual(self.check("unmet").returncode, 1)
         refused = self.check("unmet")
         self.assertNotEqual(refused.returncode, 0)
