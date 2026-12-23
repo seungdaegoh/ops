@@ -121,7 +121,7 @@ def test_setup_uses_cloned_ops_checkout_as_state_and_parent_as_workspace(tmp_pat
     assert (checkout / "skills" / "talk" / "SKILL.md").is_file()
     internal_names = {
         "plan", "execute-task", "orchestrate", "verify-result", "improve-result", "status", "request-intake", "diagnose-work",
-        "finalize-work", "solve-problem", "retry-workflow", "review-plan", "improve-extension-skill", "manage-stack", "create-extension",
+        "finalize-work", "solve-problem", "retry-workflow", "review-plan", "manage-extension", "manage-stack",
     }
     installed_internal = {
         path.parent.name

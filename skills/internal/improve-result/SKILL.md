@@ -19,7 +19,7 @@ A checkpoint on the same work (`work checkpoint <work_id> --note "<what changed 
 5. Record what changed and which criteria must be checked again, then go on with `execute-task` and `verify-result`, as `next` says. The program counts the rounds.
 
 ## Ask the user when
-The repair would change scope, criteria or a limit, or repeating it may duplicate an outside effect whose safety is unknown. What has to change belongs to an attached stack or lies outside the approved scope. A request to improve a skill itself is a different one: `improve-extension-skill`.
+The repair would change scope, criteria or a limit, or repeating it may duplicate an outside effect whose safety is unknown. What has to change belongs to an attached stack or lies outside the approved scope. A request to improve a plugin skill itself follows `manage-extension`.
 
 ## Methods of plugins
 The program chooses methods: `step begin` hands over the skills of this step's plugins and `next.skills` names the one for this procedure (role `improve`); read it and work by both. That skill is the method, how this is done in its field; this text is the frame. A method can deepen a stage; it cannot change limits, work records, or the need for user approval.

@@ -1,4 +1,6 @@
 import json
+import os
+import site
 import tempfile
 import unittest
 from datetime import datetime
@@ -7,6 +9,11 @@ from pathlib import Path
 from ops_core.core.config import load_config
 from ops_core.core.context import Context
 from ops_core.ext.registry import Registry
+
+
+def subprocess_pythonpath(source):
+    """Keep subprocess tests isolated while allowing the user's tzdata installation."""
+    return os.pathsep.join((str(source), site.getusersitepackages()))
 
 TZ = "+09:00"
 # A weekly reset on Sunday 06:00 in a fixed-offset zone: the same shape as a non-default deployment.

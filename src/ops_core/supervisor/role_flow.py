@@ -189,7 +189,8 @@ def run(ctx, registry, args):
             raise ValueError("this plugin's code was already started for %s on this work: check what it did, ask the user, "
                              "then pass --repeat-code" % args.procedure)
     actors = {None: ["core"], 1: ["extension"], 2: ["core", "extension"]}[args.option]
-    core_path = skills.core_skill_root() / "internal" / args.procedure / "SKILL.md"
+    procedure_file = "manage-extension" if args.procedure == "improve-extension-skill" else args.procedure
+    core_path = skills.core_skill_root() / "internal" / procedure_file / "SKILL.md"
     skill_versions = {"core": {"path": str(core_path), "sha256": hashlib.sha256(core_path.read_bytes()).hexdigest()}}
     if method:
         skill_versions["extension"] = {"path": method["path"],

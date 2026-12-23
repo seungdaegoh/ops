@@ -16,7 +16,7 @@ class StatusCommandTest(TempRoot):
         self.write_settings()
         path = str(SRC) + (os.pathsep + str(plugin_dir) if plugin_dir else "")
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now + TZ, *args],
-                              cwd=self.cwd, env={"PYTHONPATH": path, "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+                              cwd=self.cwd, env={"PYTHONPATH": subprocess_pythonpath(path), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
     def status(self, **kw):
         result = self.run_cli("status", **kw)
@@ -95,3 +95,4 @@ class StatusCommandTest(TempRoot):
         self.assertEqual(shown["sources"][0]["source"], "product")
         self.assertFalse(shown["sources"][0]["ok"])
         self.assertEqual(shown["sources"][0]["error"], "offline")
+from tests.helpers import subprocess_pythonpath

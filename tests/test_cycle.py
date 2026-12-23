@@ -1,3 +1,4 @@
+from tests.helpers import subprocess_pythonpath
 import os
 import subprocess
 import sys
@@ -65,7 +66,7 @@ class CycleTest(TempRoot):
             encoding="utf-8")
         self.settings["extensions"] = ["tw_ext"]
         self.write_settings()
-        env = {"PYTHONPATH": os.pathsep.join(map(str, (Path(__file__).resolve().parents[1] / "src", pkg))), "PATH": "/usr/bin:/bin"}
+        env = {"PYTHONPATH": subprocess_pythonpath(os.pathsep.join(map(str, (Path(__file__).resolve().parents[1] / "src", pkg)))), "PATH": "/usr/bin:/bin"}
         run = lambda *a: subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), *a], cwd=self.cwd, env=env, capture_output=True, text=True)
         self.assertEqual(run("cycle", "list").stdout.strip().splitlines(),
                          ["core\ttalk(attended) -> work(autonomous)\tbuilt-in", "talk-work\ttalk(attended) -> work(autonomous)"])
@@ -120,7 +121,7 @@ class BuiltinCycleTest(TempRoot):
 
 class CheckupTest(TempRoot):
     def run_cli(self, *args):
-        env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
+        env = {"PYTHONPATH": subprocess_pythonpath(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), *args], cwd=self.cwd, env=env, capture_output=True, text=True)
 
     def test_doctor_is_a_quiet_alias_with_the_same_output(self):
@@ -136,6 +137,6 @@ class CheckupTest(TempRoot):
         (pkg / "free_ext.py").write_text("def register(r):\n    pass\n", encoding="utf-8")
         self.settings["extensions"] = ["free_ext"]
         self.write_settings()
-        env = {"PYTHONPATH": os.pathsep.join(map(str, (Path(__file__).resolve().parents[1] / "src", pkg))), "PATH": "/usr/bin:/bin"}
+        env = {"PYTHONPATH": subprocess_pythonpath(os.pathsep.join(map(str, (Path(__file__).resolve().parents[1] / "src", pkg)))), "PATH": "/usr/bin:/bin"}
         out = subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "checkup"], cwd=self.cwd, env=env, capture_output=True, text=True).stdout
         self.assertIn("code loaded without approval: 1  (free_ext)", out)

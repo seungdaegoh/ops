@@ -1,3 +1,4 @@
+from tests.helpers import subprocess_pythonpath
 import subprocess
 import sys
 import textwrap
@@ -62,7 +63,7 @@ class ExtensionTest(TempRoot):
         self.assertEqual(ledger["actual"]["tokens"], 5)
 
     def test_cli_runs_with_zero_extensions(self):
-        env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
+        env = {"PYTHONPATH": subprocess_pythonpath(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
         out = subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "ext", "list"], cwd=self.cwd,
                              env=env, capture_output=True, text=True)
         self.assertEqual((out.returncode, out.stdout), (0, ""))
@@ -113,7 +114,7 @@ class EntryPointTest(TempRoot):
     def test_doctor_shows_settings_sources_and_plugin_problems(self):
         self.settings["extensions"] = ["nope_ext"]
         self.write_settings()
-        env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
+        env = {"PYTHONPATH": subprocess_pythonpath(Path(__file__).resolve().parents[1] / "src"), "PATH": "/usr/bin:/bin"}
         out = subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "doctor"], cwd=self.cwd, env=env, capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("legacy settings", out.stdout)

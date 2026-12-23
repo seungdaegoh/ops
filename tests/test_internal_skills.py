@@ -18,7 +18,7 @@ HEADER = ("## Input", "## Records to read", "## Records to write", "## Commands"
 def cli(tmp_path, *args):
     (tmp_path / "ws").mkdir(exist_ok=True)
     return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(tmp_path / "ws"), *args],
-                          env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin", "OPS_STATE_DIR": str(tmp_path / "state")},
+                          env={"PYTHONPATH": subprocess_pythonpath(str(SRC)), "PATH": "/usr/bin:/bin", "OPS_STATE_DIR": str(tmp_path / "state")},
                           capture_output=True, text=True)
 
 
@@ -135,7 +135,7 @@ class RenamedProceduresTest(unittest.TestCase):
 
     def test_fifteen_internal_procedures_without_the_old_names(self):
         names = internal_skill_names()
-        assert len(names) == 15
+        assert len(names) == 14
         assert not set(self.OLD) & set(names)
         for name in ("orchestrate", "execute-task", "verify-result", "improve-result", "finalize-work", "diagnose-work", "manage-stack"):
             assert name in names
@@ -171,7 +171,7 @@ class RenamedProceduresTest(unittest.TestCase):
             assert not installed & {"run", "wrap-up-run", "diagnose-run"}
             assert (internal / "wrap-up-run" / "notes.txt").is_file()          # the folder holds the user's file
             assert (internal / "attach-stack" / "SKILL.md").is_file()          # edited header: not Core's copy
-            assert len(installed - {"attach-stack"}) == 15
+            assert len(installed - {"attach-stack"}) == 14
 
 
 class RoundTextTest(unittest.TestCase):
@@ -188,3 +188,4 @@ class RoundTextTest(unittest.TestCase):
         improve = self.text("internal/improve-result")
         assert "not the finished result by hand" in improve
         assert "go on with `execute-task` and `verify-result`" in improve
+from tests.helpers import subprocess_pythonpath

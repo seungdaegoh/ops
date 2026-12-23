@@ -1,10 +1,23 @@
 from ops_core.core.context import Context
 from ops_core.supervisor.workspace import initialize_workspace
+import pytest
 
 
 def make_ctx(root, state):
     root.mkdir(parents=True, exist_ok=True)
     return Context.create(root, environ={"OPS_STATE_DIR": str(state)})
+
+
+def test_extension_references_are_installed_and_user_changes_are_preserved(tmp_path):
+    ctx = make_ctx(tmp_path / "project", tmp_path / "state")
+    initialize_workspace(ctx, [])
+    refs = ctx.state_dir / "skills" / "internal" / "manage-extension" / "references"
+    assert len(list(refs.glob("*.md"))) == 9
+    target = refs / "role-improve.md"
+    target.write_text("user changes", encoding="utf-8")
+    with pytest.raises(ValueError, match="supporting instruction differs"):
+        initialize_workspace(ctx, [])
+    assert target.read_text(encoding="utf-8") == "user changes"
 
 
 def test_initialization_installs_only_talk_and_copies_internal_skills(tmp_path):

@@ -1,3 +1,4 @@
+from tests.helpers import subprocess_pythonpath
 """Left-over work must be recorded, and work the user has not cleared must not run."""
 import json
 import os
@@ -14,7 +15,7 @@ CHECKED = [{"criterion": "a", "verdict": "met", "evidence": "seen"}]     # what 
 class CliCase(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00"):
         self.write_settings()
-        env = {"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}
+        env = {"PYTHONPATH": subprocess_pythonpath(str(SRC)), "PATH": "/usr/bin:/bin"}
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now + TZ, *args],
                               cwd=self.cwd, env=env, capture_output=True, text=True)
 

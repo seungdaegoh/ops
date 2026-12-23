@@ -10,10 +10,12 @@ def test_core_provides_all_internal_procedures_but_only_one_user_entry():
     names = internal_skill_names()
     assert names == sorted([
         "plan", "execute-task", "orchestrate", "verify-result", "improve-result", "status", "request-intake", "diagnose-work",
-        "finalize-work", "solve-problem", "retry-workflow", "review-plan", "improve-extension-skill", "manage-stack", "create-extension",
+        "finalize-work", "solve-problem", "retry-workflow", "review-plan", "manage-extension", "manage-stack",
     ])
     assert "only user-facing Ops Core skill" in (core_skill_root() / "talk" / "SKILL.md").read_text(encoding="utf-8")
     assert "retry" in read_internal_skill("retry-workflow").lower()
+    assert read_internal_skill("improve-extension-skill") == read_internal_skill("manage-extension")
+    assert read_internal_skill("create-extension") == read_internal_skill("manage-extension")
 
 
 def test_attached_skills_are_indexed_internally_without_tool_pointers(tmp_path):

@@ -21,7 +21,7 @@ class CommandCase(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00"):
         self.write_settings()
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now + TZ, *args],
-                              cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin",
+                              cwd=self.cwd, env={"PYTHONPATH": subprocess_pythonpath(str(SRC)), "PATH": "/usr/bin:/bin",
                                              **({"APPDATA": os.environ["APPDATA"]} if os.name == "nt" and "APPDATA" in os.environ else {})}, capture_output=True, text=True)
 
     def ok(self, *args, code=0, **kw):
@@ -372,3 +372,4 @@ def improve(ctx, request, verdict):
 
 if __name__ == "__main__":
     unittest.main()
+from tests.helpers import subprocess_pythonpath

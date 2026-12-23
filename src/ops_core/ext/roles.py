@@ -9,7 +9,8 @@ says how it is done in that field. The program pairs the two, the agent does not
 PROCEDURES = {     # procedure -> role
     "request-intake": "plan", "plan": "plan", "review-plan": "plan",
     "retry-workflow": "retry",
-    "improve-extension-skill": "prepare",
+    "improve-extension-skill": "prepare",  # existing work records
+    "manage-extension": "prepare",
     "diagnose-work": "diagnose",
     "solve-problem": "solve",
     "improve-result": "improve",

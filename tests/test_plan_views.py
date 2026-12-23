@@ -15,7 +15,7 @@ class PlanViewsTest(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00"):
         self.write_settings()
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now + TZ, *args],
-                              cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+                              cwd=self.cwd, env={"PYTHONPATH": subprocess_pythonpath(str(SRC)), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
     def add(self, *extra, now="2026-11-30T09:00:00"):
         base = ["plan", "view", "add", "--item", "T-1", "--source", "SKILL_forge", "--skill", "think-tasks", "--summary", "needs a Gate 2 check"]
@@ -60,3 +60,4 @@ class PlanViewsTest(TempRoot):
         again = ViewStore(Context.create(self.root, environ={"OPS_STATE_DIR": str(self.root / "state")}))
         self.assertEqual(again.list()[0]["item_id"], "T-9")
         self.assertEqual(again.list("T-9")[0]["view_id"], "V-0001")
+from tests.helpers import subprocess_pythonpath

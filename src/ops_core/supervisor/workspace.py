@@ -1,5 +1,6 @@
 """Install Core skill masters and the single talk pointer, preserving user files."""
 import hashlib
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -16,7 +17,8 @@ def _ours(text):
 _RETIRED_ENTRY_NAMES = ("supervise",)   # earlier names of the entry skill; reserved, never installed
 # Internal procedures renamed in the target design: old name -> new name. Setup removes only Core's own copy of an old name.
 _RETIRED_INTERNAL_NAMES = {"run": "execute-task", "wrap-up-run": "finalize-work",
-                           "diagnose-run": "diagnose-work", "attach-stack": "manage-stack"}
+                           "diagnose-run": "diagnose-work", "attach-stack": "manage-stack",
+                           "create-extension": "manage-extension", "improve-extension-skill": "manage-extension"}
 
 
 def initialize_workspace(ctx, tools="auto"):
@@ -27,9 +29,29 @@ def initialize_workspace(ctx, tools="auto"):
     """
     state_skills = ctx.state_dir / "skills"
     source_root = core_skill_root()
+    manifest = state_skills / ".reference-hashes.json"
+    previous = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+    references = list(source_root.rglob("references/*.md"))
+    hashes = {}
+    for source in references:
+        relative = source.relative_to(source_root)
+        key = relative.as_posix()
+        content = source.read_bytes()
+        target = state_skills / relative
+        hashes[key] = hashlib.sha256(content).hexdigest()
+        if target.exists():
+            existing = hashlib.sha256(target.read_bytes()).hexdigest()
+            if existing != hashes[key] and existing != previous.get(key):
+                raise ValueError("supporting instruction differs at %s; preserve it and resolve the conflict before setup" % target)
     for source in source_root.rglob("SKILL.md"):
         relative = source.relative_to(source_root)
         _write_if_changed(state_skills / relative, source.read_bytes())
+    # Supporting instructions are addressed relative to their owning skill.
+    for source in references:
+        relative = source.relative_to(source_root)
+        target = state_skills / relative
+        _write_if_changed(target, source.read_bytes())
+    _write_if_changed(manifest, json.dumps(hashes, sort_keys=True, indent=2).encode("utf-8"))
 
     if tools == "auto":
         selected = ["claude", "agents"]

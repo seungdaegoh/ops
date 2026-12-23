@@ -1,3 +1,4 @@
+from tests.helpers import subprocess_pythonpath
 """`ops step begin|end|check`, tested as commands (subprocesses), with no extension attached."""
 import json
 import os
@@ -13,7 +14,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 class StepCommandTest(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00"):
         self.write_settings()
-        env = {"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}
+        env = {"PYTHONPATH": subprocess_pythonpath(str(SRC)), "PATH": "/usr/bin:/bin"}
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now + TZ, *args],
                               cwd=self.cwd, env=env, capture_output=True, text=True)
 

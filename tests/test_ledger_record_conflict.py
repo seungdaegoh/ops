@@ -13,7 +13,7 @@ class LedgerRecordConflictTest(TempRoot):
     def cli(self, *args):
         self.write_settings()
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", "2026-11-30T09:00:00" + TZ, *args],
-                              cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+                              cwd=self.cwd, env={"PYTHONPATH": subprocess_pythonpath(str(SRC)), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
     def test_other_content_under_a_used_id_is_refused_without_a_traceback(self):
         base = ("ledger", "record", "--id", "e1", "--hours", "0.5", "--source", "dev1", "--at", "2026-11-30T08:00:00" + TZ)
@@ -24,3 +24,4 @@ class LedgerRecordConflictTest(TempRoot):
         self.assertNotIn("Traceback", other.stderr)
         self.assertIn("already exists", other.stderr)
         self.assertEqual(json.loads(self.cli("ledger", "show").stdout)["actual"]["tokens"], 5)
+from tests.helpers import subprocess_pythonpath

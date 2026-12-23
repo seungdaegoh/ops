@@ -99,7 +99,7 @@ What should be done differently, and when does it happen? One question at a time
 | a repeatable procedure | `%(name)s/skills/<skill name>/SKILL.md` with `name` and `description` |
 | its own way of doing one of Core's procedures, or a check every result must pass | a plugin: a `plugin.json` with `skills` and code (`ops plugin inspect`, then `plugin add` after the user approved the digest). A folder is a stack or a plugin, not both, so put it in a folder of its own |
 
-To change a skill that already exists, follow the internal skill `improve-extension-skill`: show the change, get the user's
+To change a skill that already exists, follow the internal skill `manage-stack`: show the change, get the user's
 agreement, then sync.
 
 ## Apply

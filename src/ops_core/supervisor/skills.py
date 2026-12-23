@@ -23,6 +23,8 @@ def internal_skill_names():
 def read_internal_skill(name):
     if not _SAFE.match(name or ""):
         raise ValueError("invalid internal skill name")
+    name = {"create-extension": "manage-extension",
+            "improve-extension-skill": "manage-extension"}.get(name, name)
     path = core_skill_root() / "internal" / name / "SKILL.md"
     if not path.is_file():
         raise KeyError("unknown internal skill: %s" % name)

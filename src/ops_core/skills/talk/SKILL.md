@@ -17,7 +17,7 @@ One conversation is one `talk` session. Start it with `step begin talk` (it coun
 
 ## 2. Intent table
 
-Sort the request into one intent. The internal skills run in the order shown. `judgment` steps use the two-view review (section 3). Read a skill with `skill internal <name>`. Before the first command of an intent, read every internal skill in its row; do not work from memory or from `--help`.
+Sort the request into one intent. The internal skills run in the order shown. `judgment` steps use the two-view review (section 3). Before the first command, read every internal skill in its row at `../internal/<name>/SKILL.md` relative to this file. If a required file is missing, stop and report its path and reinstall the Core skills. The `skill internal <name>` command remains available for compatibility.
 
 | Intent | Internal skills, in order | Judgment |
 |---|---|---|
@@ -27,9 +27,10 @@ Sort the request into one intent. The internal skills run in the order shown. `j
 | `diagnose` | `diagnose-work` | yes |
 | `solve` | `orchestrate` → `diagnose-work` → `solve-problem` → `execute-task` → `verify-result` → `finalize-work` | yes |
 | `review-plan` | `review-plan` | yes |
-| `improve-extension` | `improve-extension-skill` → `orchestrate` → `execute-task` → `verify-result` → `finalize-work` | no |
+| `improve-extension` | `manage-extension` → `orchestrate` → `execute-task` → `verify-result` → `finalize-work` | no |
 | `attach` | `manage-stack` | no |
-| `create-extension` | `create-extension` | no |
+| `create-extension` | `manage-extension` | no |
+| `manage-extension` | `manage-extension` | no |
 | `list-stacks` | `manage-stack` | no |
 | `sync` | `manage-stack` | no |
 | `detach` | `manage-stack` | no |
@@ -39,7 +40,7 @@ In a `run` or `solve` request the program sets the order inside an item: `step b
 
 Tell one-time work from added expertise. "Find the errors in this report" is work: do it. "Make an extension that finds them", "from now on do it this way" or "teach Ops to" asks for something reusable: `create-extension`. Ask only when what it is for or what it covers is unclear; never ask for role names or a folder layout.
 
-A request to extend an extension (a rule, a procedure, a check, its own way of doing a step) is `create-extension` when something new is added, also to an extension that exists, and `improve-extension` when the text of an existing skill changes. You run every plugin and stack command yourself; the user only says what they want and approves what you show.
+A plugin management request follows `manage-extension`. Route ordinary stack resources and stack skill changes to `manage-stack`. The legacy intents `create-extension` and `improve-extension` remain available. You run every plugin and stack command yourself; the user only says what they want and approves what you show.
 
 `retry` is reached three ways: the user asks; after a failed, blocked or stopped result you offer the targets and they pick; `status` shows a target with new evidence. Retry never starts by itself. If the target is unclear, ask.
 

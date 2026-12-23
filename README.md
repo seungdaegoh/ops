@@ -122,8 +122,9 @@ ops --root . status                     # read-only view: budget, time, work, pl
 ops --root . step check                 # time sessions and works still open; exit 1 if any
 ops --root . plan next                  # which items can run now, and why the others are held
 ops --root . plan view add --item T-1 --source <name> --skill <skill> --summary "..."   # a second reviewer's view, any plan owner
-ops --root . skill internal             # Core's internal procedures; `skill internal <name>` prints one
 ```
+
+Core procedures are read directly from `skills/internal/<name>/SKILL.md` in the workspace state folder.
 
 `step begin` exits 3 at a reached time limit and 4 near it (ask the person, `time ack`, begin again) and starts no work in
 both cases. An autonomous step is also refused (exit 1) for a plan item that is `planned` or `cancelled` (the user clears it

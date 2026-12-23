@@ -13,7 +13,7 @@ class CliCase(TempRoot):
     def cli(self, *args, now="2026-11-30T09:00:00" + TZ):
         self.write_settings()
         return subprocess.run([sys.executable, "-m", "ops_core.cli", "--root", str(self.root), "--now", now, *args],
-                              cwd=self.cwd, env={"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+                              cwd=self.cwd, env={"PYTHONPATH": subprocess_pythonpath(str(SRC)), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
 
 
 class ClockMovedBackTest(CliCase):
@@ -42,3 +42,4 @@ class RecoverMessageTest(CliCase):
         got = self.cli("work", "recover", "--stale-hours", "2", "--apply", now="2026-11-30T12:00:00" + TZ)
         self.assertIn("marked interrupted", got.stdout)
         self.assertIn("not added to the ledger", got.stdout)
+from tests.helpers import subprocess_pythonpath
