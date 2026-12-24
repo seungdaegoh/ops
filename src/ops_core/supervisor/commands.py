@@ -100,7 +100,8 @@ def add_arguments(top):
     p = step.add_parser("verify", help="check the result of the open work, record this round and print the next step (exit 0: passed)")
     p.add_argument("step")
     p.add_argument("--criteria", choices=rounds.CRITERIA, required=True, help="your own verdict on the acceptance criteria")
-    p.add_argument("--cause", choices=rounds.CAUSES, help="is the cause of the shortfall known?")
+    p.add_argument("--cause", choices=rounds.CAUSES, help="is the cause of the shortfall known? required with `--criteria unmet`; "
+                   "clear only with the instruction that caused it and evidence")
     p.add_argument("--artifact", action="append", help="a file or folder of the result (repeat); default: the output folder of the work")
     p.add_argument("--work-id", help="needed only when several works of this step are open")
     p = step.add_parser("restore-means", help="put the means of a checked round back (default: the best scored one)")

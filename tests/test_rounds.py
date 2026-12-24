@@ -81,6 +81,13 @@ class RoundsWithoutExtensionTest(CommandCase):
         state = self.ok("work", "status", begun["work_id"])
         self.assertEqual((state["status"], state["last_verify"]["round"]), ("completed", 2))
 
+    def test_a_missing_cause_is_refused_and_named(self):
+        self.begin()
+        refused = self.cli("step", "verify", "work", "--criteria", "unmet")
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("--cause", refused.stderr)
+        self.assertEqual(self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "unknown", code=1)["round"], 1)
+
     def test_an_unknown_cause_is_diagnosed_first(self):
         self.begin()
         short = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "unknown", code=1)
@@ -89,7 +96,7 @@ class RoundsWithoutExtensionTest(CommandCase):
     def test_three_failed_rounds_end_the_work_as_failed(self):
         self.begin()
         for number in (1, 2, 3):
-            short = self.ok("step", "verify", "work", "--criteria", "unmet", code=1)
+            short = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "clear", code=1)
             self.assertEqual(short["round"], number)
         self.assertEqual((short["rounds_left"], short["next"]["procedure"], short["next"]["outcome"]), (0, "finalize-work", "failed"))
         self.assertEqual(self.ok("step", "verify", "work", "--criteria", "met", code=3)["verdict"], "fail")
@@ -106,7 +113,7 @@ class MaxRoundsSettingTest(CommandCase):
         (self.root / "ops.json").write_text(json.dumps({"max_rounds": value}), encoding="utf-8")
 
     def fail(self):
-        return self.ok("step", "verify", "work", "--criteria", "unmet", code=1)
+        return self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "clear", code=1)
 
     def test_the_setting_gives_more_rounds(self):
         self.setting(5)
@@ -234,6 +241,8 @@ class ExtensionCheckTest(TempRoot):
         self.add("verify", check)
 
     def verify(self, criteria="met", **kw):
+        if criteria == "unmet":
+            kw.setdefault("cause", "clear")
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = rounds.verify(self.c, self.reg, "work", criteria, **kw)
@@ -241,7 +250,7 @@ class ExtensionCheckTest(TempRoot):
 
     def test_both_checks_have_to_pass(self):
         self.scripted({"status": "fail", "score": 72, "instructions": "compare the figures"}, {"status": "pass", "score": 91})
-        code, out = self.verify()
+        code, out = self.verify(cause="clear")
         self.assertEqual((code, out["verdict"], out["results"][0]["score"]), (1, "fail", 72))
         self.assertEqual((out["next"]["procedure"], out["next"]["then"]), ("improve-result", ["execute-task", "verify-result"]))
         self.assertIn("did not pass", completion.refusal(self.c, self.reg, self.store, self.work_id))
@@ -284,6 +293,21 @@ class ExtensionCheckTest(TempRoot):
         self.add("improve", lambda ctx, request, verdict: "B")
         self.assertEqual(self.verify()[1]["results"][0]["instructions"], "A\nB")
         self.assertNotIn("instructions", self.verify()[1]["results"][0])
+
+    def test_fix_instructions_do_not_stand_for_a_known_cause(self):
+        fail = {"status": "fail", "score": 60, "instructions": "compare the figures"}
+        self.scripted(fail, dict(fail))
+        found = self.verify()[1]["next"]                                       # the agent saw no shortfall: it cannot know the cause
+        self.assertEqual((found["procedure"], found["then"]), ("diagnose-work", ["improve-result", "execute-task", "verify-result"]))
+        self.assertEqual(self.verify("unmet", cause="unknown")[1]["next"]["procedure"], "diagnose-work")
+
+    def test_an_unmet_result_without_a_cause_runs_no_check_and_costs_no_round(self):
+        self.scripted({"status": "fail", "instructions": "fix"})
+        with self.assertRaisesRegex(ValueError, "needs --cause"):
+            self.verify("unmet", cause=None)
+        self.assertEqual((self.seen, rounds.verdicts(self.store.read_events(self.work_id))), ([], []))
+        code, out = self.verify("unmet", cause="clear")
+        self.assertEqual((code, out["round"], out["rounds_left"], out["next"]["procedure"]), (1, 1, 2, "improve-result"))
 
     def test_a_fail_without_any_instruction_is_diagnosed_first(self):
         self.scripted({"status": "fail", "score": 60}, {"status": "fail", "score": 60})

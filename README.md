@@ -150,6 +150,9 @@ for isolating the two views in option 2.
 `step verify <step> --criteria met|unmet [--cause clear|unknown] [--artifact <path>]` takes the agent's own verdict on the
 criteria, runs the checks of the plugins (also when the criteria are unmet, so every round has its score), and
 records one verdict with the hashes of the result files (default: every file in the output folder).
+`--cause` is required with `unmet`: without it the command stops before any check and no round is counted. `clear` means that
+the instruction or missing decision behind the shortfall is named with evidence. With `met` it is left out; when a plugin's
+check then fails, the cause counts as unknown. Fix instructions of a plugin never stand for a known cause.
 
 | Exit | Meaning | `next` |
 |---|---|---|

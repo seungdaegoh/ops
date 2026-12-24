@@ -33,7 +33,7 @@ class WhichMethodTest(RoleCase):
         self.assertEqual((begun["next"]["procedure"], begun["next"]["then"]), ("diagnose-work", ["solve-problem", "execute-task", "verify-result"]))
         self.assertEqual(self.names(begun["next"]), {"diagnose-work": ["rep:diagnose"], "solve-problem": ["rep:solve"]})
         self.follow(wid, "diagnose-work", "solve-problem")
-        again = self.ok("step", "verify", "work", "--criteria", "unmet", code=1)["next"]      # it still shows: the cause was wrong
+        again = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "unknown", code=1)["next"]      # it still shows: the cause was wrong
         self.assertEqual((again["procedure"], again["then"]), ("diagnose-work", ["solve-problem", "execute-task", "verify-result"]))
         self.follow(wid, "diagnose-work", "solve-problem")
         known = self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "clear", code=1)["next"]
@@ -116,7 +116,7 @@ class RefusedRolesTest(RoleCase):
         self.ok("step", "begin", "talk")                               # talking stays possible: that is where it is settled
         sha = self.ok("plugin", "inspect", str(self.root / "rep"))["sha256"]
         self.ok("plugin", "add", str(self.root / "rep"), "--approve", sha)
-        self.assertEqual(self.ok("step", "verify", "work", "--criteria", "unmet", code=1)["round"], 1)     # nothing was counted
+        self.assertEqual(self.ok("step", "verify", "work", "--criteria", "unmet", "--cause", "unknown", code=1)["round"], 1)     # nothing was counted
 
 
 class DiagnoseTest(RoleCase):

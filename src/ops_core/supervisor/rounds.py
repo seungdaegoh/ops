@@ -303,9 +303,10 @@ def judge(criteria, results):
     return "need_agent" if any(row["status"] == "need_agent" for row in results) else "pass"
 
 
-def decide(verdict, criteria, cause, results, round_no, limit, solving=False):
+def decide(verdict, cause, results, round_no, limit, solving=False):
     """The next procedure, from the verdict alone. `procedure` comes first, `then` the ones after it. A work that solves a problem
-    is fixed by `solve-problem` in every round, any other work by `improve-result`."""
+    is fixed by `solve-problem` in every round, any other work by `improve-result`. Only the agent can say that it knows the cause of
+    a shortfall: fix instructions of a check say how to repair, not what went wrong this time."""
     if verdict == "pass":
         return {"round": round_no, "procedure": "finalize-work", "then": [], "outcome": "completed"}
     if verdict == "need_agent":
@@ -316,9 +317,7 @@ def decide(verdict, criteria, cause, results, round_no, limit, solving=False):
     if round_no >= limit:
         return {"round": round_no, "procedure": "finalize-work", "then": [], "outcome": "failed"}
     steps = ["solve-problem" if solving else "improve-result", "execute-task", "verify-result"]     # change how the result is made, then make it again; with or without an extension
-    silent = criteria == "met" and not any(row.get("instructions") for row in results if row["status"] == "fail")
-    still_there = solving and criteria == "unmet"              # the problem shows again: the first diagnosis did not hold
-    if cause == "unknown" or (cause is None and (silent or still_there)):      # silent: the check that failed names no fix
+    if cause != "clear":          # unknown, or not given because only the check of a plugin found the shortfall
         steps.insert(0, "diagnose-work")
     return {"round": round_no + 1, "procedure": steps[0], "then": steps[1:]}
 
@@ -379,6 +378,9 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
         out.update(verdict="fail", rounds_left=0, next=next_step(events), messages=["the rounds are used up: close the work as failed"])
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 3
+    if criteria == "unmet" and cause is None:      # refused before the checks: nothing runs and no round is counted
+        raise ValueError("--criteria unmet needs --cause: `clear` only when you can name the instruction or the missing decision "
+                         "that caused the shortfall, with its evidence; otherwise `unknown`. Run the same command again with it")
     tasks, items = _tasks(ctx, state["task_ids"])
     target = project.target_for(ctx, items)
     names = declared_means(events)
@@ -394,7 +396,7 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
     if any(row.pop("timed_out", False) for row in results):      # that thread may still print: keep it out of the answer
         sys.stdout = sys.stderr
     verdict = judge(criteria, results)
-    following = decide(verdict, criteria, cause, results, round_no, limit, solving=problem is not None)
+    following = decide(verdict, cause, results, round_no, limit, solving=problem is not None)
     exhausted = verdict != "pass" and budget_exhausted(ctx, registry)
     if exhausted:                 # rounds may be left, but there is no budget to use them
         following = {"round": round_no, "procedure": "finalize-work", "then": [], "outcome": "failed"}
