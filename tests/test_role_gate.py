@@ -17,7 +17,8 @@ class Base(PluginCase):
         return self.ok("step", "collect", wid, ticket["dispatch_id"], *(more or ("--extension", "evidence")))
 
     def check(self, criteria):
-        return self.cli("step", "verify", "work", "--criteria", criteria, "--artifact", "out.txt")
+        return self.cli("step", "verify", "work", "--criteria", criteria, "--artifact", "out.txt",
+                        *(("--cause", "clear") if criteria == "unmet" else ()))
 
 
 class OrderTest(Base):

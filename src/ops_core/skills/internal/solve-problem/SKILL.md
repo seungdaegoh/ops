@@ -15,7 +15,7 @@ The new attempt linked to the problem: a plan item (or a new revision) with `acc
 1. The work was begun with `step begin <step> --task <id> --diagnose <work_id>`; its acceptance says that the problem no longer shows.
 2. Change the place of the cause: the method, the script, the writing skill, the input. Do not patch the finished result by hand; that hides the problem and leaves its cause. A skill is changed in a copy until the user agrees. A `likely` cause: change one thing only, so that the attempt also tests the cause.
 3. Record what changed and why as a checkpoint, then go on with `execute-task`: it makes the result again. This procedure never says that the problem is solved.
-4. `verify-result` repeats the recorded `reproduce` step. The problem shows again: `step verify` with `--criteria unmet --cause unknown`. It could not be repeated: also `unmet`. The program counts the rounds.
+4. `verify-result` repeats the recorded `reproduce` step. The problem shows again: `step verify` with `--criteria unmet --cause unknown`. It could not be repeated: also `--criteria unmet --cause unknown`. The program counts the rounds.
 
 ## Ask the user when
 The attempt costs more than the remaining budget allows, changes a constraint, or two attempts are equally plausible and differ in effect.
