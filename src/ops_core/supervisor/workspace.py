@@ -65,6 +65,8 @@ def initialize_workspace(ctx, tools="auto"):
     retired_internal = _remove_retired_internal(state_skills)
     master = state_skills / "talk" / "SKILL.md"
     digest = hashlib.sha256(master.read_bytes()).hexdigest()
+    launcher = Path(__file__).resolve().parents[3] / "run.py"
+    command = "%s %s --root ." % ("python" if os.name == "nt" else "python3", _quoted(os.path.relpath(launcher, ctx.root).replace(os.sep, "/")))
     installed, conflicts = [], []
     for tool in selected:
         pointer = ctx.root / ("." + tool) / "skills" / "talk" / "SKILL.md"
@@ -75,11 +77,17 @@ def initialize_workspace(ctx, tools="auto"):
         body = ("---\nname: talk\n%s\n---\n\n"
                 "%s master: %s sha256: %s -->\n"
                 "Read and follow this Core skill source, including its internal procedure references. "
-                "Internal procedures are not separate agent skills.\n" % (_description(master), _MARKER, relative_master, digest[:16]))
+                "Internal procedures are not separate agent skills.\n"
+                "`ops` in that source may not be on PATH. In this workspace, run it from the workspace root as "
+                "`%s`.\n" % (_description(master), _MARKER, relative_master, digest[:16], command))
         _write_if_changed(pointer, body.encode("utf-8"))
         installed.append(str(pointer))
     return {"state_skills": str(state_skills), "master": str(master), "pointers": installed, "conflicts": conflicts,
             "retired_internal": retired_internal}
+
+
+def _quoted(path):
+    return '"%s"' % path if " " in path else path
 
 
 def _description(master):

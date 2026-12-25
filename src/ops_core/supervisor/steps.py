@@ -189,7 +189,10 @@ def _not_started(ctx, registry, store, step, work_id, reused, exc):
 
 def _problem_step(ctx, registry, store, step, kind, about):
     """The work that failed must be known, and its problem is solved in its own step: the same checks then judge the result."""
-    failed = store.load(about)["entrypoint"]
+    try:
+        failed = store.load(about)["entrypoint"]
+    except record.RecordError as exc:
+        raise ValueError("%s. --diagnose takes the id of a recorded work that failed; leave it out when there is none" % exc)
     if kind != "attended" and failed != step and user_time.declared_kind(
             user_time.deep_settings(ctx), registry, failed, strict=False) == "autonomous":
         raise ValueError("%s is a work of step %r: use `step begin %s --diagnose %s`" % (about, failed, failed, about))
