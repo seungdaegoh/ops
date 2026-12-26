@@ -254,8 +254,15 @@ def inspect_stack(ctx, source, name=None, external=None):
         "policies": policies,
         "code_sha256": _digest(digest_input, lambda path, rel: True) if code else None,
         "code_files": len(code),
+        "plugins": _plugin_folders(source),
         "api_version": API_VERSION,
     }
+
+
+def _plugin_folders(source):
+    """Plugin folders at the top of a stack or one level below: attaching the stack does not register them."""
+    folders = [source] + sorted(path for path in source.iterdir() if path.is_dir() and not path.name.startswith("."))
+    return [str(path) for path in folders if (path / "plugin.json").is_file()]
 
 
 class CommandsOnly:

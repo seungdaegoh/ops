@@ -12,9 +12,9 @@ The user's request to create, attach, list, sync, turn off or on, detach a stack
 Use `stack create|attach|sync|approve|disable|enable|detach` for registration. For a folder without `stack.json`, `stack attach` also writes one in the state folder (`stack list` shows its path); edit it only when the user asks for a different selection or a module, then run `stack sync`. Skill edits are limited to the requested stack and its rules.
 
 ## Commands for a stack
-1. `stack inspect <folder>`. Summarize it for the user.
-2. When it has code, ask whether to run it; the user approves the shown `code_sha256`.
-3. `stack attach <folder>`, adding `--approve-code <code_sha256>` only when the user agreed.
+1. A folder named without a path is looked for in the workspace root first; ask for a location only if it is not there. `stack inspect <folder>`. Summarize it for the user.
+2. When it has code, ask whether to run it; the user approves the shown `code_sha256`. When `plugins` lists folders, attaching does not register them: run `plugin inspect` on each and put it in the same question, saying in plain words what it adds (steps, roles, plan ownership) and, when it is published in a Git repository, offering that its later updates apply on their own.
+3. `stack attach <folder>`, adding `--approve-code <code_sha256>` only when the user agreed. Then, only for the plugins the user agreed to, `plugin add <folder> --approve <sha256>` (see `manage-extension`, install).
 4. Verify with `stack list`, `skill list` and `checkup`; report anything pending or any warning.
 5. Later: `stack sync` after the folder changed (changed code stays off until `stack approve <name> --sha <new digest>`), `stack disable <name>` and `stack enable <name>`, `stack detach <name>`.
 
