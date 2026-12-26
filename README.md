@@ -186,7 +186,7 @@ A plugin declares its methods in `plugin.json`. Code is optional. Here is a plug
 {"name": "quality", "version": "0.1.0", "api_version": 1,
  "module": {"name": "ext_quality", "path": "src"}, "code": ["src"],
  "skills": {"improve": "skills/improve-report"},
- "steps": ["*"], "points": ["begin", "verify", "improve"], "plan_source": "plan.md"}
+ "steps": ["*"], "points": ["begin", "verify", "improve"], "plan_source": "work-items.md"}
 ```
 
 ```sh
