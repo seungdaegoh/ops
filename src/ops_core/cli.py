@@ -180,6 +180,11 @@ def _checkup(ctx, registry):
                                                          len(stack["skills"]), stack["source"]))
     for name, status, detail in registry.loaded:
         print("plug-in:    %-40s %s %s" % (name, status, detail))
+    for row in PluginStore(ctx).read()["plugins"]:
+        for entry in row.get("entries") or []:
+            print("word:       %-24s -> %s (%s)" % (", ".join(entry["words"]), entry["step"], row["name"]))
+        if row.get("commands"):
+            print("commands:   %s (%s)" % (", ".join(row["commands"]), row["name"]))
     if not registry.loaded:
         print("plug-ins:   none (core only)")
     for row in attention.find(ctx):

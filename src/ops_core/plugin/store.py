@@ -15,6 +15,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -30,7 +31,9 @@ from ops_core.plugin import skill_check, updates
 from ops_core.plan import owner as plan_owner_mod
 
 DECLARATION = "plugin.json"
-_KEYS = {"name", "version", "api_version", "module", "code", "skills", "steps", "points", "plan_source", "requires", "skill_format"}
+_KEYS = {"name", "version", "api_version", "module", "code", "skills", "steps", "points", "plan_source", "requires", "skill_format",
+         "entries", "commands"}
+_WORD_KEYS = {"words", "step", "skill", "modes"}
 
 
 class Refused(ValueError):
@@ -76,6 +79,34 @@ def _text_list(data, key, default):
     if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
         raise ValueError("%s must be a list of names" % key)
     return list(value)
+
+
+def _entries(data, steps):
+    """The words this plugin asks to take, each with the declared step it starts."""
+    from ops_core.supervisor.entries import RESERVED, words_of
+    value = data.get("entries", [])
+    if not isinstance(value, list) or not all(isinstance(row, dict) and not set(row) - _WORD_KEYS for row in value):
+        raise ValueError("entries is a list of {words, step, skill?, modes?}")
+    seen = set()
+    for row in value:
+        words = [words_of(word) for word in _text_list(row, "words", [])]
+        if not words or not all(words):
+            raise ValueError("an entry needs words")
+        for word in words:
+            if word.split()[0] in RESERVED:
+                raise ValueError("a plugin may not take the word %r" % word)
+            if word in seen:
+                raise ValueError("the word %r is declared twice" % word)
+            seen.add(word)
+        if row.get("step") not in steps or row.get("step") == "*":
+            raise ValueError("an entry's step must be one of the plugin's steps: %r" % row.get("step"))
+        modes = row.get("modes", {})
+        if not isinstance(modes, dict) or not all(isinstance(v, list) and v and all(isinstance(x, str) and x for x in v)
+                                                  for v in modes.values()):
+            raise ValueError("modes maps a mode to the words that choose it")
+        if "skill" in row and not (isinstance(row["skill"], str) and row["skill"]):
+            raise ValueError("an entry's skill is the name of an attached skill")
+    return value
 
 
 def inspect_plugin(ctx, source):
@@ -127,6 +158,11 @@ def inspect_plugin(ctx, source):
     points = _text_list(data, "points", [])
     if set(points) - set(STAGE_POINTS):
         raise ValueError("%s: points are %s" % (path, ", ".join(STAGE_POINTS)))
+    entries = _entries(data, steps)
+    commands = _text_list(data, "commands", [])
+    bad = [name for name in commands if name == "talk" or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name)]
+    if bad:
+        raise ValueError("these cannot be commands: %s" % ", ".join(bad))
     plan_source = data.get("plan_source")
     if plan_source is not None:
         chosen = Path(str(plan_source))
@@ -148,7 +184,7 @@ def inspect_plugin(ctx, source):
         digest.update(relative.encode("utf-8") + b"\0" + file.read_bytes() + b"\0")
     return {"name": _name(data.get("name") or source.name), "version": data.get("version"), "source": str(source),
             "module": module and {"name": module["name"], "path": module["path"]}, "skills": skills, "steps": steps, "points": points,
-            "plan_source": plan_source, "files": sorted(item.relative_to(source).as_posix() for item in found),
+            "plan_source": plan_source, "entries": entries, "commands": commands, "files": sorted(item.relative_to(source).as_posix() for item in found),
             "sha256": digest.hexdigest(), "warnings": problems}
 
 
@@ -159,9 +195,15 @@ def _hashes(summary):
 
 def _wider(entry, summary):
     """What a new version would take part in beyond what the user approved."""
-    now = {"steps": summary["steps"], "points": summary["points"], "roles": sorted(summary["skills"])}
+    now = {"steps": summary["steps"], "points": summary["points"], "roles": sorted(summary["skills"]),
+           "commands": summary["commands"], "words": _taken(summary)}
+    before = dict(entry, words=_taken(entry))
     return ["%s %s" % (key, ", ".join(added)) for key, values in now.items()
-            for added in [sorted(set(values) - set(entry.get(key) or []))] if added]
+            for added in [sorted(set(values) - set(before.get(key) or []))] if added]
+
+
+def _taken(row):
+    return ["%s->%s" % (word.casefold(), item["step"]) for item in row.get("entries") or [] for word in item["words"]]
 
 
 def _run_register(summary, registry):
@@ -278,6 +320,7 @@ class PluginStore:
                     row["updates"] = (row.get("updates") or [])[-19:] + [
                         {"at": self.ctx.now.isoformat(), "from": entry["follow"]["commit"], "to": commit, "sha256": summary["sha256"]}]
                     row.update(sha256=summary["sha256"], version=summary["version"], files=_hashes(summary),
+                               entries=summary["entries"], commands=summary["commands"],
                                follow=dict(entry["follow"], commit=commit))
                     self._write(data)
 
@@ -319,6 +362,7 @@ class PluginStore:
                 raise Refused("the plugin code did not load: %s: %s" % (type(exc).__name__, exc))
             entry = {"name": name, "version": summary["version"], "source": self._stored(summary["source"]), "sha256": summary["sha256"],
                      "steps": summary["steps"], "points": summary["points"], "roles": sorted(summary["skills"]),
+                     "entries": summary["entries"], "commands": summary["commands"],
                      "files": _hashes(summary), "added_at": self.ctx.now.isoformat()}
             earlier = (prior or {}).get("follow")
             if follow or (follow is None and earlier):
@@ -330,7 +374,7 @@ class PluginStore:
                     entry["follow"] = earlier       # a local edit was approved; the next published update still counts
                 if prior and prior.get("updates"):
                     entry["updates"] = prior["updates"]
-            for key in ("plan_previous", "plan_written"):
+            for key in ("plan_previous", "plan_written", "removed_commands"):
                 if prior and key in prior:
                     entry[key] = prior[key]
             claim = None
@@ -400,5 +444,6 @@ class PluginStore:
                 registry.warnings.append("plugin %s was updated from %s to %s and is active, as the user approved for its updates. "
                                          "Tell the user in one sentence" % (name, entry["follow"]["commit"][:10], commit[:10]))
             registry.plugins.append({"name": name, "steps": summary["steps"], "sha256": summary["sha256"], "source": summary["source"],
-                                     "skills": summary["skills"]})
+                                     "skills": summary["skills"],
+                                     "entries": summary["entries"], "commands": summary["commands"]})
             registry.loaded.append((label, "ok", "plugin %s" % name))

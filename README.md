@@ -3,7 +3,7 @@
 A small, dependency-free core for tracking AI-assisted work: **work records**, a **weekly usage ledger**, and a
 **budget gate** that decides whether new work may start. Everything specific to a team or tool is a plug-in.
 
-> Status: `0.1.0.dev1`. The plug-in API is provisional until the first release.
+> Status: `0.1.0.dev2`. The plug-in API is provisional until the first release.
 
 ## Ideas
 
@@ -369,7 +369,19 @@ Only the part between the two `ops: talk` marks is updated; a file of yours with
 `setup --add-instructions`.
 
 `setup` makes one command, `talk`. To type an attached skill as its own command, ask for it, or run
-`ops skill command add think-tasks run-tasks` (`list`, `remove`). The command goes through `talk` and only fixes the skill.
+`ops skill command add <name>...` (`list`, `remove`). The command goes through `talk` and only fixes the skill.
+
+A plugin may declare in `plugin.json` the words it takes and the commands it brings. They are shown by `plugin inspect` and
+approved with the plugin; an update that adds any is approved again.
+
+```json
+"entries": [{"words": ["think"], "step": "my-think", "skill": "my-think", "modes": {"long": ["long"]}}],
+"commands": ["my-think"]
+```
+
+`step begin talk --request "<words>"` starts the declared step when the request is that word, or the word and a mode word.
+When two plugins declare one word, `"entries": {"<word>": "<plugin>"}` in `ops.json` chooses. `OPS_TRANSCRIPT_DIR` is now the only
+variable that points the usage reader at another transcript folder.
 A file of yours with the same name is kept, and detaching the stack removes only the commands made this way.
 
 
