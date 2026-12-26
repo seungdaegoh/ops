@@ -272,6 +272,7 @@ def run_checks(ctx, registry, request, last, note=lambda *_: None):
         try:
             result = _checked(_call(limit, row["handler"], ctx, dict(request)))
         except CheckTimeout as exc:
+            sys.stdout = sys.stderr           # that thread may still print: before anything that takes time
             result = {"status": "fail", "message": "the check %s" % exc, "timed_out": True}
             state = "timeout"
         except Exception as exc:  # noqa: BLE001
@@ -295,6 +296,8 @@ def run_checks(ctx, registry, request, last, note=lambda *_: None):
                         raise ValueError("the answer must be text")
                 except Exception as exc:  # noqa: BLE001
                     text = None
+                    if isinstance(exc, CheckTimeout):
+                        sys.stdout = sys.stderr
                     note(name, "improve", "timeout" if isinstance(exc, CheckTimeout) else "failed")
                     result["message"] = "%s (no fix instructions: %s: %s)" % (result.get("message", ""), type(exc).__name__, exc)
                 else:
