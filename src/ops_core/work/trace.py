@@ -9,6 +9,7 @@ from ops_core.work import record
 
 NOTE = "instructions handed over"
 CALL = "plugin code called"
+REQUIRED = "a record of instructions is required"
 
 
 def row(source, name, path, origin=None, round_no=None):
@@ -53,6 +54,32 @@ def rows(store, work_id):
     return [event["trace"] for event in store.read_events(work_id) if event.get("note") == NOTE and event.get("trace")]
 
 
+def require(store, work_id, now):
+    """Mark a work that may only be completed with a record of what it followed. Works begun before this carry no mark."""
+    if not any(e.get("note") == REQUIRED for e in store.read_events(work_id)):
+        store.append(work_id, {"event_type": "checkpoint", "at": record.iso(now), "note": REQUIRED})
+
+
+def missing(store, work_id):
+    """True when the work is marked and nothing it followed was recorded."""
+    events = store.read_events(work_id)
+    return (any(e.get("note") == REQUIRED for e in events)
+            and not any(e.get("note") == NOTE or e.get("role_dispatch") for e in events))
+
+
+def roles(store, work_id):
+    """The role methods dispatched, from the record the roles keep themselves."""
+    found = {}
+    for event in store.read_events(work_id):
+        ticket = event.get("role_dispatch")
+        if ticket:
+            method = ticket.get("method") or {}
+            found[ticket["dispatch_id"]] = {"procedure": ticket.get("procedure"), "plugin": method.get("plugin"),
+                                            "option": ticket.get("selected_option"), "reason": ticket.get("selection_reason"),
+                                            "skills": ticket.get("skill_versions") or {}, "level": "program"}
+    return list(found.values())
+
+
 def show(store, work_id=None, task=None):
     """One entry for the work, or for every work of a plan item, oldest first."""
     if work_id:
@@ -60,4 +87,4 @@ def show(store, work_id=None, task=None):
     else:
         states = sorted((s for s in store.all_states() if task in s["task_ids"]), key=lambda s: (s["started_at"], s["work_id"]))
     return [{"work_id": s["work_id"], "step": s["entrypoint"], "title": s.get("title") or "", "status": s["status"],
-             "instructions": rows(store, s["work_id"]), "calls": calls(store, s["work_id"])} for s in states]
+             "instructions": rows(store, s["work_id"]), "calls": calls(store, s["work_id"]), "roles": roles(store, s["work_id"])} for s in states]
