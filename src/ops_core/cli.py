@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+from ops_core.ext import attention
 from ops_core.core.config import ConfigError, load_config
 from ops_core.core.context import Context
 from ops_core.ext.loader import load_extensions
@@ -178,6 +179,8 @@ def _checkup(ctx, registry):
         print("plug-in:    %-40s %s %s" % (name, status, detail))
     if not registry.loaded:
         print("plug-ins:   none (core only)")
+    for row in attention.find(ctx):
+        print("ask user:   %s: %s - %s" % (row["about"], row["what"], row.get("ask", "tell them")))
     # Code named in settings (`extensions`, `entry_points`) runs without an approval step. This is a fact to show, not a warning.
     unapproved = [name for name, status, detail in registry.loaded if status == "ok" and not detail.startswith(("stack ", "plugin "))]
     print("code loaded without approval: %d%s" % (len(unapproved), "  (%s)" % ", ".join(unapproved) if unapproved else ""))

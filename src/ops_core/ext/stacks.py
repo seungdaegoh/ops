@@ -82,6 +82,14 @@ def _inside(source, relative):
     return path
 
 
+def _own_declaration(source):
+    """Digest of the folder's own stack.json as it is applied now, or None; `attention` compares against it."""
+    try:
+        return hashlib.sha256((Path(source) / DECLARATION).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def read_declaration(source):
     """The stack's own `stack.json`, validated; None when it has none."""
     path = Path(source) / DECLARATION
@@ -452,6 +460,7 @@ class StackStore:
             if any(item["name"] == summary["name"] for item in data["stacks"]):
                 raise ValueError("stack %r is already attached" % summary["name"])
             summary["enabled"] = True
+            summary["stack_json_sha256"] = _own_declaration(summary["source"])
             if not summary["declared"]:
                 if self.declaration_path(summary["name"]).is_file():       # left over from an earlier attach: do not lose it
                     self._drop_declaration(summary)
@@ -583,6 +592,7 @@ class StackStore:
                     continue
                 for key in ("skills", "knowledge", "policies", "outside_root", "declared", "module", "code_files"):
                     stack[key] = summary[key]
+                stack["stack_json_sha256"] = _own_declaration(stack["source"])
                 if edited:
                     stack["declaration_edited"] = True
                 elif summary["declared"]:                                   # the folder got its own stack.json: that one counts

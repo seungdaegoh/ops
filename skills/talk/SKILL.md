@@ -62,6 +62,7 @@ A plugin management request follows `manage-extension`. Route ordinary stack res
 - A specialist or independent review happened only when `step role` returned a `dispatch_id` and `step collect` recorded it. When the command was refused, fix it and dispatch again; never do both views yourself in one context, and never report such a review without that record.
 - The program requires the roles a work really goes through: diagnosis, repair and improvement that `next` names before the next `step verify`, the report before completion, and the planning role before an item is made or changed (save it while the work that planned it is open).
 - A broken plugin (its files changed since the user approved them) is not replaced by your own method: say in plain words what changed (`plugin inspect`, `since_approval`) and ask whether to approve the new version or remove the plugin; on their yes you run it.
+- When `step begin` or `status` returns `attention` (a changed stack or plugin that waits for an answer), say each one in plain words and ask before going on; on a yes run what `on_yes` says yourself, on a no go on without the change and do not ask again in this conversation.
 - A stage the attached stack defines follows that stack's rules. Every other stage follows the Core procedure.
 
 ## 4. Reading the internal skills
