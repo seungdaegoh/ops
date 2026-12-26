@@ -191,12 +191,19 @@ A plugin declares its methods in `plugin.json`. Code is optional. Here is a plug
 ```sh
 ops --root . plugin inspect ./quality                    # read-only: what it declares, its files and the digest
 ops --root . plugin add ./quality --approve <sha256>     # only after the user reviewed it; --approve-plan for plan_source
+ops --root . plugin add ./quality --approve <sha256> --follow-updates   # also approve what its remote Git branch publishes later
 ops --root . plugin list
 ops --root . plugin remove quality                       # gives back a plan file it was given
 ```
 
 The user does not type these commands. Asked to create or extend an extension, the agent writes the plugin, runs them itself
-and asks only for the approval.
+and asks only for the approval: a "yes" in the conversation is enough, nobody copies a digest.
+
+**Updates.** With `--follow-updates` a plugin that is a Git checkout stays active after `git pull`. The new version is accepted only when
+its files are exactly those of a commit that is on the approved remote branch and comes after the version accepted last, and it takes
+part in no further step, point or role. A file edited in the folder, a commit that was not pushed, another branch or repository, or an
+older version still makes the plugin broken until the user approves it. Whoever may push to that branch decides what code runs here, so
+use it only for a repository you trust. `--no-follow-updates` ends it. Ops fetches nothing itself; `plugins.json` keeps the last 20 updates.
 
 `steps` names the steps it applies to (`["*"]` is every step, `talk` included). Its module registers one handler for each
 point it declares with `registry.add_stage_handler(point, handler)`:
@@ -283,7 +290,7 @@ record; `next.skills` names the one for the current procedure.
 
 Each role except `improve` and `verify` belongs to one plugin at a time for a step (`plugin add` refuses a second one). Any
 change in an approved file makes the plugin **broken**: nothing of it runs, and the steps it applies to cannot be completed
-until the user approves it again or removes it. Closing such a work as failed or abandoned stays possible. A conversation
+until the user approves it again or removes it, unless it is an update they approved in advance (`--follow-updates`). Closing such a work as failed or abandoned stays possible. A conversation
 (`talk`) needs a pass only when a plugin checks that step and the conversation made a file. Core cannot force an agent that
 never calls Core.
 
@@ -348,7 +355,7 @@ A folder joins a workspace in one of two ways, never both.
 |---|---|---|
 | What it gives | checks, start steps, methods of procedures, optionally the plan file | skills, knowledge and policy files to read; its code may only add commands |
 | Who uses it | Core, for every step it names | the agent, when it fits the request |
-| Changed files | broken: its steps cannot be completed until approved again or removed | changed code stays off; the documents stay readable |
+| Changed files | broken: its steps cannot be completed until approved again or removed; with `--follow-updates` published updates apply | changed code stays off; the documents stay readable, and a folder with `stack.json` shows new ones at once |
 
 ## Attaching a stack
 

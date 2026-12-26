@@ -2,7 +2,8 @@
 
 A plugin is a folder with `plugin.json`, code and skills. It takes part only after the user approved the digest of exactly those
 files (`add --approve`). When anything in them changes, or the folder is gone, the plugin is **broken**: nothing of it runs and
-the steps it applies to cannot be completed until the user approves it again or removes it. An attached stack is something else:
+the steps it applies to cannot be completed until the user approves it again or removes it. The user may also approve the updates of
+its Git branch once (`add --follow-updates`, see updates.py). An attached stack is something else:
 material the agent may read, and commands.
 
     {"name": "quality", "version": "0.1.0", "api_version": 1,
@@ -25,7 +26,7 @@ from ops_core.ext import roles
 from ops_core.ext.api import API_VERSION
 from ops_core.ext.registry import STAGE_POINTS, Registry
 from ops_core.ext.stacks import StackStore, _name, _skill_name, _version_key
-from ops_core.plugin import skill_check
+from ops_core.plugin import skill_check, updates
 from ops_core.plan import owner as plan_owner_mod
 
 DECLARATION = "plugin.json"
@@ -151,6 +152,18 @@ def inspect_plugin(ctx, source):
             "sha256": digest.hexdigest(), "warnings": problems}
 
 
+def _hashes(summary):
+    source = Path(summary["source"])
+    return {name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in summary["files"]}
+
+
+def _wider(entry, summary):
+    """What a new version would take part in beyond what the user approved."""
+    now = {"steps": summary["steps"], "points": summary["points"], "roles": sorted(summary["skills"])}
+    return ["%s %s" % (key, ", ".join(added)) for key, values in now.items()
+            for added in [sorted(set(values) - set(entry.get(key) or []))] if added]
+
+
 def _run_register(summary, registry):
     """Import the module of an approved folder and let it register under the plugin's name."""
     if summary["module"] is None:
@@ -236,6 +249,38 @@ class PluginStore:
             return None, "its files changed since they were approved"
         return summary, None
 
+    def changes(self, summary):
+        """For the review: what differs from the approved version, or None when no version of it was approved."""
+        entry = next((item for item in self.read()["plugins"] if item["name"] == summary["name"]), None)
+        if entry is None:
+            return None
+        before, now = entry.get("files"), _hashes(summary)
+        found = {"same": entry["sha256"] == summary["sha256"], "wider": _wider(entry, summary), "follows_updates": bool(entry.get("follow"))}
+        if before is not None:          # an entry of an older version has no list of files
+            found.update(added=sorted(set(now) - set(before)), removed=sorted(set(before) - set(now)),
+                         changed=sorted(name for name in set(now) & set(before) if now[name] != before[name]))
+        return found
+
+    def _followed(self, entry):
+        """(summary, commit) of an update that the user's standing approval covers; ValueError says why it does not."""
+        summary = inspect_plugin(self.ctx, self._resolved(entry["source"]))
+        if summary["name"] != entry["name"]:
+            raise updates.NotFollowed("it is now named %s" % summary["name"])
+        wider = _wider(entry, summary)
+        if wider:
+            raise updates.NotFollowed("the update takes part in more than was approved: %s" % "; ".join(wider))
+        return summary, updates.accept(summary["source"], summary["files"], entry["follow"])
+
+    def _record_update(self, entry, summary, commit):
+        with self._locked() as data:
+            for row in data["plugins"]:
+                if row["name"] == entry["name"] and row["sha256"] == entry["sha256"] and row.get("follow") == entry["follow"]:
+                    row["updates"] = (row.get("updates") or [])[-19:] + [
+                        {"at": self.ctx.now.isoformat(), "from": entry["follow"]["commit"], "to": commit, "sha256": summary["sha256"]}]
+                    row.update(sha256=summary["sha256"], version=summary["version"], files=_hashes(summary),
+                               follow=dict(entry["follow"], commit=commit))
+                    self._write(data)
+
     def list(self):
         rows = []
         for entry in self.read()["plugins"]:
@@ -246,7 +291,8 @@ class PluginStore:
     def folders(self):
         return [self._resolved(entry["source"]) for entry in self.read()["plugins"]]
 
-    def add(self, source, approve, approve_plan=False):
+    def add(self, source, approve, approve_plan=False, follow=None):
+        """`follow`: True = also approve the updates of its Git branch, False = no longer, None = as before."""
         try:
             summary = inspect_plugin(self.ctx, source)
         except ValueError as exc:
@@ -273,7 +319,17 @@ class PluginStore:
                 raise Refused("the plugin code did not load: %s: %s" % (type(exc).__name__, exc))
             entry = {"name": name, "version": summary["version"], "source": self._stored(summary["source"]), "sha256": summary["sha256"],
                      "steps": summary["steps"], "points": summary["points"], "roles": sorted(summary["skills"]),
-                     "added_at": self.ctx.now.isoformat()}
+                     "files": _hashes(summary), "added_at": self.ctx.now.isoformat()}
+            earlier = (prior or {}).get("follow")
+            if follow or (follow is None and earlier):
+                try:
+                    entry["follow"] = updates.start(folder, summary["files"])
+                except updates.NotFollowed as exc:
+                    if follow:
+                        raise Refused("its updates cannot be followed: %s" % exc)
+                    entry["follow"] = earlier       # a local edit was approved; the next published update still counts
+                if prior and prior.get("updates"):
+                    entry["updates"] = prior["updates"]
             for key in ("plan_previous", "plan_written"):
                 if prior and key in prior:
                     entry[key] = prior[key]
@@ -315,6 +371,13 @@ class PluginStore:
         for entry in sorted(self.read()["plugins"], key=lambda item: item["name"]):
             name, label = entry["name"], entry["name"]
             summary, reason = self.check(entry)
+            commit = None
+            if reason and entry.get("follow"):
+                try:
+                    summary, commit = self._followed(entry)
+                    reason = None
+                except (OSError, ValueError) as exc:
+                    reason = "%s, and its approved updates do not cover this: %s" % (reason, exc)
             if not reason:
                 try:
                     _run_register(summary, registry)
@@ -328,6 +391,13 @@ class PluginStore:
                 registry.warnings.append("plugin %s is broken: %s. Its steps cannot be completed until the user approves it again "
                                          "(`plugin add`) or asks to remove it" % (name, reason))
                 continue
+            if commit:
+                try:
+                    self._record_update(entry, summary, commit)
+                except OSError as exc:      # it is checked again, and recorded, by the next command
+                    registry.warnings.append("the update of plugin %s could not be recorded: %s" % (name, exc))
+                registry.warnings.append("plugin %s was updated from %s to %s and is active, as the user approved for its updates. "
+                                         "Tell the user in one sentence" % (name, entry["follow"]["commit"][:10], commit[:10]))
             registry.plugins.append({"name": name, "steps": summary["steps"], "sha256": summary["sha256"], "source": summary["source"],
                                      "skills": summary["skills"]})
             registry.loaded.append((label, "ok", "plugin %s" % name))

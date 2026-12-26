@@ -2,6 +2,7 @@
 
 Exit codes: 0 done, 1 refused (an approval does not match, or a conflict the user must settle), 2 usage error.
 """
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -48,6 +49,8 @@ def add_arguments(top):
     p.add_argument("source")
     p.add_argument("--approve", metavar="SHA256", required=True, help="the digest the user reviewed (see inspect)")
     p.add_argument("--approve-plan", action="store_true", help="hand the plan file to the plugin as it declares")
+    p.add_argument("--follow-updates", action=argparse.BooleanOptionalAction, default=None,
+                   help="also approve (or stop approving) the later versions its remote Git branch publishes")
     p = plugin.add_parser("draft", help="write the files of a new skill-only plugin; registers nothing, overwrites nothing")
     p.add_argument("folder")
     p.add_argument("--role", action="append", required=True, help="a role the request needs; repeat for more")
@@ -213,11 +216,12 @@ def _internal_skill(args):
 def _plugin(ctx, args):
     store = PluginStore(ctx)
     if args.plugin_cmd == "inspect":
-        _print(dict(inspect_plugin(ctx, args.source), current_plan=read_plan(ctx.root)))
+        summary = inspect_plugin(ctx, args.source)
+        _print(dict(summary, current_plan=read_plan(ctx.root), since_approval=store.changes(summary)))
     elif args.plugin_cmd == "draft":
         _print(plugin_draft.draft(ctx, args.folder, args.role, steps=args.step or ["work"], name=args.name))
     elif args.plugin_cmd == "add":
-        _print(dict(store.add(args.source, args.approve, approve_plan=args.approve_plan), plan=read_plan(ctx.root)))
+        _print(dict(store.add(args.source, args.approve, approve_plan=args.approve_plan, follow=args.follow_updates), plan=read_plan(ctx.root)))
     elif args.plugin_cmd == "list":
         _print({"plugins": store.list()})
     else:

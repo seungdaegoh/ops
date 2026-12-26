@@ -383,7 +383,21 @@ class StackStore:
                 stack["status"] = "missing"
             else:
                 stack["status"] = "ok"
+                if stack.get("declared"):
+                    self._refresh_documents(stack)
+        self._name_skills(stacks)
         return stacks
+
+    @staticmethod
+    def _refresh_documents(stack):
+        """Documents need no approval, so an updated stack.json folder shows its skills now, not after the next `stack sync`."""
+        try:
+            data = read_declaration(Path(stack["source"]))
+            if data is not None:
+                skills, stack["knowledge"], stack["policies"] = _declared(Path(stack["source"]), data)
+                stack["skills"] = sorted(skills, key=lambda row: (row["name"].lower(), row["path"]))
+        except (OSError, ValueError):
+            pass                        # unreadable now: the stored lists stay, and `stack sync` reports the reason
 
     def get(self, name):
         stack = next((item for item in self.list() if item["name"] == name), None)
