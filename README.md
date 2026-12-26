@@ -3,7 +3,7 @@
 A small, dependency-free core for tracking AI-assisted work: **work records**, a **weekly usage ledger**, and a
 **budget gate** that decides whether new work may start. Everything specific to a team or tool is a plug-in.
 
-> Status: `0.1.0.dev0`. The plug-in API is provisional until the first release.
+> Status: `0.1.0.dev1`. The plug-in API is provisional until the first release.
 
 ## Ideas
 
@@ -333,6 +333,33 @@ A pause of `user_time.away_minutes` (default 10) or more counts 1 minute and dro
 charged by another step is not charged twice, a step that was never ended counts up to its last turn, and a change to a
 watched file made outside the steps costs the conversation that ended with it (never below `external_change_minutes`).
 Without a log for the project the wall-clock rules stay.
+
+## Token and AI-time collection
+
+A new `ops.json` also lists `ops_core.extensions.usage_logs`. **An existing workspace gets it by adding that line to
+`"extensions"`.** `ledger sync` then records the finished turns of the agent tools that worked in this folder. No text of a
+conversation is stored; only times, counts and characters counts are used.
+
+| Source | Reads | Override |
+|---|---|---|
+| `claude_code` | `~/.claude/projects/<this folder>/` | `OPS_TRANSCRIPT_DIR` |
+| `codex` | `~/.codex/sessions`, threads whose working folder is inside the workspace | `OPS_EVENT_LOG_DIR` |
+| `usage_inbox` | `<state folder>/usage-inbox/*.jsonl` | |
+
+A tool that records no token number gets an estimate, marked `estimated_…` and counted against the limits like a measured
+one: from the characters of the turn (1 per Hangul, Han or Kana character, 1 per 4 others), else the average measured turn of
+the last 30 days. `status` shows the estimated share and the totals by tool and model. A record format that cannot be read is
+reported as `ok: false`, never estimated over. An estimate from characters does not see hidden instructions or reasoning
+tokens, so it can be low.
+
+For another tool or script, write one line per finished turn to the inbox:
+
+```json
+{"tool": "my-agent", "id": "run-17", "start": "2026-12-26T10:00:00+09:00", "end": "2026-12-26T10:04:00+09:00", "tokens": 1200}
+```
+
+`tool`, `id` and `end` are required. Without `tokens`, give `chars` (all characters) and `wide_chars`. Do not write turns that
+Claude Code or Codex already record.
 
 ## Ask Ops to add expertise
 

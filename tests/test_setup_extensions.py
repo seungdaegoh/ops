@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ops_core.cli import main
 
-EXTENSION = "ops_core.extensions.conversation_logs"
+EXTENSIONS = ["ops_core.extensions.conversation_logs", "ops_core.extensions.usage_logs"]
 
 
 def setup(root):
@@ -26,7 +26,7 @@ class SetupExtensionsTest(unittest.TestCase):
     def test_a_new_ops_json_lists_the_conversation_log_extension(self):
         root = self.folder()
         self.assertEqual(setup(root), 0)
-        self.assertEqual(json.loads((root / "ops.json").read_text())["extensions"], [EXTENSION])
+        self.assertEqual(json.loads((root / "ops.json").read_text())["extensions"], EXTENSIONS)
 
     def test_an_existing_ops_json_keeps_its_extensions(self):
         root = self.folder()
@@ -39,4 +39,4 @@ class SetupExtensionsTest(unittest.TestCase):
         root = self.folder()
         setup(root)
         setup(root)
-        self.assertEqual(json.loads((root / "ops.json").read_text())["extensions"], [EXTENSION])
+        self.assertEqual(json.loads((root / "ops.json").read_text())["extensions"], EXTENSIONS)
