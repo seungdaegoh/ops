@@ -293,7 +293,20 @@ def _other_phase(ctx, registry, tasks):
     if not tasks:
         return []
     items = {} if plan_owner(ctx.config) else {item["id"]: item for item in PlanStore(ctx).list()}
-    return phases.held(ctx, registry, tasks, items)
+    return phases.held(ctx, registry, tasks, items) + _refused_by_plugins(ctx, registry, tasks)
+
+
+def _refused_by_plugins(ctx, registry, tasks):
+    lines = []
+    for task in tasks:
+        for name, check in registry.start_checks:
+            try:
+                why = check(ctx, task)
+            except Exception as exc:  # noqa: BLE001  a check that fails open is no check
+                why = "the start check failed: %s: %s" % (type(exc).__name__, exc)
+            if why:
+                lines.append("%s: %s: %s" % (task, name, why))
+    return lines
 
 
 def _link_plan_items(ctx, work_id, tasks):
