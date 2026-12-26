@@ -24,6 +24,7 @@ class Registry:
         self.status_sections = []
         self.hooks = {}            # event -> [callable]
         self.task_phases = []      # (name, callable (ctx, task id) -> (project, phase) | None)
+        self.start_checks = []     # (name, callable (ctx, task id) -> why not | None)
         self.phase_checks = []     # (name, callable (ctx, project, from, to) -> why not | None)
         self.plan_checks = []      # callables (ctx, item, prior) -> None; raising refuses the plan save (see check_plan_item)
         self.stage_handlers = {point: [] for point in STAGE_POINTS}   # point -> [{name, handler}] (see add_stage_handler)
@@ -123,6 +124,10 @@ class Registry:
     def add_task_phase(self, resolver):
         """`resolver(ctx, task_id)` returns (project code, phase) for an item of the todo this plugin owns, or None."""
         self.task_phases.append((self.registering or "extension", resolver))
+
+    def add_start_check(self, check):
+        """`check(ctx, task_id)` returns why work on this item may not start now, or None. It can only refuse."""
+        self.start_checks.append((self.registering or "extension", check))
 
     def add_phase_check(self, check):
         """`check(ctx, project, from_phase, to_phase)` returns why the phase may not change yet, or None. It can only refuse."""
