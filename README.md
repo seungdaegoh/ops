@@ -104,7 +104,7 @@ of the workspace as the first `name`.
 
 | Key | Meaning | Default |
 |---|---|---|
-| `plan.file` | The plan file, relative to the workspace root or absolute; it may be outside the workspace, for example one `todo.md` shared by several workspaces. It wins over the file a plug-in declares. Core never overwrites a file there that it did not write. | `todo.md` in the workspace root |
+| `plan.file` | The plan file, relative to the workspace root or absolute; it may be outside the workspace, for example one list shared by several workspaces. It wins over the file a plug-in declares. Core never overwrites a file there that it did not write. | the generated plan view in the workspace root |
 | `project.code` | Short code shown in each plan heading (`T01 [RU] title`) | none (no code is shown) |
 | `project.name` | Project name; it names the output folder when there is no `target` | name of the workspace folder |
 | `project.target` | Folder for the output of the work (relative to the workspace root, or absolute) | `<root>/<project name>/`, next to the state folder |
