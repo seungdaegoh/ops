@@ -20,6 +20,7 @@ from ops_core.plan.views import ViewStore
 from ops_core.plan.owner import outside_note, plan_location, PlanConflict, plan_owner, read_plan
 from ops_core.supervisor import entries, rounds, steps
 from ops_core.supervisor.service import save_plan_item
+from ops_core.work import record, trace
 from ops_core.work.record import RecordError
 from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill
 from ops_core.supervisor import tool_commands
@@ -67,7 +68,9 @@ def add_arguments(top):
 
     skill = top.add_parser("skill", help="skills of the attached stacks").add_subparsers(dest="skill_cmd", required=True)
     skill.add_parser("list")
-    skill.add_parser("show").add_argument("name")
+    p = skill.add_parser("show")
+    p.add_argument("name")
+    p.add_argument("--work", metavar="WORK_ID", help="the work that uses it: recorded before the skill is named")
     command = skill.add_parser("command", help="commands the user types for chosen attached skills; only when the user asks").add_subparsers(dest="command_cmd", required=True)
     command.add_parser("list")
     command.add_parser("add").add_argument("names", nargs="+")
@@ -139,6 +142,10 @@ def add_arguments(top):
     p.add_argument("--status")
     p.add_argument("--approve", metavar="WORDS", help="the user's own words of approval")
     p.add_argument("--seen", metavar="SHA256", help="the sha256 the shown change had")
+
+    p = top.add_parser("trace", help="which instruction texts a work was given").add_subparsers(dest="trace_cmd", required=True).add_parser("show")
+    p.add_argument("work_id", nargs="?")
+    p.add_argument("--task", help="every work of this plan item")
 
     plan = top.add_parser("plan", help="the plan and who owns its file").add_subparsers(dest="plan_cmd", required=True)
     plan.add_parser("show")
@@ -292,6 +299,10 @@ def _skill(ctx, registry, args):
     if len(found) != 1:
         print("ops: %s skill named %r" % ("no" if not found else "more than one", args.name), file=sys.stderr)
         return 1
+    if args.work:
+        store = record.Store(ctx, registry)
+        store.load(args.work)
+        trace.add(store, args.work, ctx.now, trace.row("stack", args.name, found[0]["path"], origin=found[0]["stack"]))
     _print(dict(found[0], workspace_root=str(ctx.root)))
     return 0
 
@@ -412,6 +423,12 @@ def run(ctx, registry, args):
             return _skill(ctx, registry, args)
         if args.group == "plugin":
             return _plugin(ctx, args)
+        if args.group == "trace":
+            if bool(args.work_id) == bool(args.task):
+                print("ops: name one work id, or --task", file=sys.stderr)
+                return 2
+            _print({"works": trace.show(record.Store(ctx, registry), args.work_id, args.task)})
+            return 0
         if args.group == "project":
             return _project(ctx, registry, args)
         if args.group == "step":

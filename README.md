@@ -457,3 +457,9 @@ License: Apache-2.0.
 project. `ops project set CODE --phase N` shows the one line it would change; `--approve "<words>" --seen <sha256>` applies it.
 A plugin that owns the todo tells the phase of its items with `registry.add_task_phase`, and may refuse a phase change with
 `registry.add_phase_check`.
+
+## Which instructions a work was given
+
+`ops trace show <work_id>` (or `--task <id>`) lists the name, path and hash of each instruction text the program handed to a work:
+the Core procedure, plugin skills, the skill a declared word chose, and a stack skill read with `skill show <name> --work <id>`.
+It records what was handed over, not that it was followed.

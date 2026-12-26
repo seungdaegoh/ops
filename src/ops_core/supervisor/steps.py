@@ -19,8 +19,8 @@ from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor import completion, means as means_files, rounds
 from ops_core.supervisor.service import begin_step, finish_step
-from ops_core.supervisor.skills import check_methods, delivered, with_methods
-from ops_core.work import record
+from ops_core.supervisor.skills import check_methods, delivered, internal_skill_path, with_methods
+from ops_core.work import record, trace
 
 
 def _store(ctx, registry):
@@ -162,6 +162,16 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
             note = ", ".join("%s/%s %s" % (name, skill["role"], skill["sha256"]) for name, skill in rows)
             store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": "plugin skills: %s" % note,
                                    "refs": [skill["path"] for _, skill in rows]})
+    if work_id:
+        handed = [trace.row("plugin", skill["role"], skill["path"], origin=plugin["name"])
+                  for plugin in plugins for skill in plugin["skills"]]
+        if "next" in out:
+            procedure = out["next"]["procedure"]
+            handed.append(trace.row("core", procedure, internal_skill_path(procedure), round_no=out.get("round")))
+        if entry and entry["kind"] == "entry":
+            handed.append(trace.row("stack", entry["skill"]["name"], entry["skill"]["path"], origin=entry["plugin"]))
+        for item in handed:
+            trace.add(store, work_id, ctx.now, item)
     for reason in rounds.broken_reasons(registry, step):
         out["messages"].append("%s; show the user" % reason)
     if work_id is None:
