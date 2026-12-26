@@ -363,6 +363,9 @@ def _step(ctx, registry, args):
                     "plugin %s names the skill %r for %r, and it is not attached" % (entry["plugin"], entry["skill"], entry["word"])),
                       file=sys.stderr)
                 return 1
+            if entry["kind"] == "candidate":        # nothing is started, so that no second step is left open
+                _print({"started": False, "entry": entry})
+                return 0
             if entry["kind"] == "entry":
                 step, mode = entry["step"], entry["mode"] or mode
                 entry["skill"]["sha256"] = hashlib.sha256(Path(entry["skill"]["path"]).read_bytes()).hexdigest()

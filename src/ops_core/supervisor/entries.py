@@ -40,17 +40,38 @@ def _match(text, table):
     return None
 
 
+def _typed(ctx, text):
+    """A typed declared command whose name is a step of its plugin: (word, rows, mode, rest) or None."""
+    name, _, after = text.partition(" ")
+    for plugin in PluginStore(ctx).read()["plugins"]:
+        if name not in (plugin.get("commands") or []) or name not in plugin["steps"]:
+            continue
+        entry = next((row for row in plugin.get("entries") or [] if (row.get("skill") or row["step"]) == name), {})
+        mode, rest = None, after
+        for chosen, spoken in (entry.get("modes") or {}).items():
+            for item in map(words_of, spoken):
+                if mode is None and (after == item or after.startswith(item + " ")):
+                    mode, rest = chosen, after[len(item):].strip()
+        return name, [(plugin["name"], {"step": name, "skill": name})], mode, rest
+    return None
+
+
 def resolve(ctx, registry, request):
     """{"kind": "none" | "candidate" | "conflict" | "broken" | "missing" | "entry", ...}"""
     table = declared(ctx)
-    text = words_of(request).lstrip("/")
+    said = words_of(request)
+    text = said.lstrip("/")
+    typed = _typed(ctx, text) if said.startswith("/") else None
     hit = _match(text, table)
-    if hit is None:
+    if typed:
+        word, rows, mode, rest = typed
+    elif hit is None:
         candidates = sorted({"%s (%s)" % (word, name) for word, rows in table.items() if text.startswith(word + " ")
                              for name, _ in rows})
         return {"kind": "candidate", "candidates": candidates} if candidates else {"kind": "none"}
-    word, mode, rest = hit
-    rows = table[word]
+    else:
+        word, mode, rest = hit
+        rows = table[word]
     if len(rows) > 1:
         chosen = (ctx.config.get("entries") or {}).get(word)
         picked = [row for row in rows if row[0] == chosen]

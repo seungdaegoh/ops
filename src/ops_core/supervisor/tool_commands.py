@@ -59,6 +59,8 @@ def add(ctx, skills, names, declared_by=None):
                     % (name, json.dumps(skill["description"] or name, ensure_ascii=False), _MARKER, master, name,
                        os.path.relpath(talk, ctx.root).replace(os.sep, "/"), name, name))
             if declared_by:
+                body += ("Begin it with `step begin talk --request \"/%s <the words typed after it>\"`: when that starts the step, do not begin "
+                         "another one.\n" % name)
                 body += "%s declared command of plugin: %s -->\n" % (_MARKER, declared_by)
             _write_if_changed(pointer, body.encode("utf-8"))
             installed.append(str(pointer))

@@ -28,7 +28,8 @@ class EntriesCase(PluginCase):
 
     def begin(self, request):
         out = self.ok("step", "begin", "talk", "--request", request)
-        self.ok("step", "end", out["step"], "--outcome", "abandoned")
+        if out["started"]:
+            self.ok("step", "end", out["step"], "--outcome", "abandoned")
         return out
 
     def command(self, name, tool=".claude"):
@@ -50,8 +51,12 @@ class EntriesTest(EntriesCase):
         self.assertEqual((long["mode"], long["rest"], long["skill"]["name"]), ("long", "about the login", "demo-think"))
         for said in ("think about it", "run the tests"):
             out = self.begin(said)
-            self.assertEqual((out["step"], out["entry"]["kind"]), ("talk", "candidate"), said)
+            self.assertEqual((out["started"], out["entry"]["kind"]), (False, "candidate"), said)
+            self.nothing_open()
         self.assertNotIn("entry", self.begin("make me a report"))
+        typed = self.begin("/demo-think long")
+        self.assertEqual((typed["step"], typed["entry"]["mode"]), ("demo-think", "long"))
+        self.assertEqual(self.begin("demo-think")["step"], "talk")      # not typed as a command
         self.assertIn("demo-think (demo-kit)", self.cli("checkup").stdout)
         self.assertEqual(self.ok("status")["plugins"][0]["commands"], ["demo-think"])
         self.ok("plugin", "remove", "demo-kit")
