@@ -449,3 +449,11 @@ python -m pytest -q
 ```
 
 License: Apache-2.0.
+
+## Project phases (`plan.md`, optional)
+
+`ops project show|check` reads `plan.md` (or `project.plan_file` in `ops.json`): `## Project CODE — name` with `- Status:`,
+`- Current Phase:` and `### Phase N — name` headings. A plan item with `phase` starts only in the current phase of an active
+project. `ops project set CODE --phase N` shows the one line it would change; `--approve "<words>" --seen <sha256>` applies it.
+A plugin that owns the todo tells the phase of its items with `registry.add_task_phase`, and may refuse a phase change with
+`registry.add_phase_check`.

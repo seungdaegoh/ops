@@ -14,7 +14,7 @@ from datetime import datetime
 
 from ops_core.ext import attention
 from ops_core.ledger import user_time
-from ops_core.plan import PlanStore, project, sync_view
+from ops_core.plan import PlanStore, phases, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor import completion, means as means_files, rounds
@@ -76,7 +76,10 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
             print("ops: not started. %s" % exc, file=sys.stderr)
             return 1
     if kind != "attended":      # talking about an item is how it gets cleared; running it needs that first
-        held = _not_cleared(ctx, tasks)
+        try:
+            held = _not_cleared(ctx, tasks) + _other_phase(ctx, registry, tasks)
+        except (OSError, ValueError) as exc:
+            held = [str(exc)]
         if held:
             print("ops: not started. %s" % "; ".join(held), file=sys.stderr)
             return 1
@@ -116,6 +119,10 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
             store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now),
                                    "note": "means declared", "refs": [], "means_paths": list(means)})
     out.update(started=True, work_id=work_id, reused=bool(reused))
+    if kind != "attended" and not tasks:
+        note = phases.active_note(ctx)
+        if note:
+            out["messages"].append(note)
     if wants_target and work_id:
         out.update(_make_target(ctx, store, work_id, items, reused))
     if work_id:
@@ -267,6 +274,14 @@ def _not_cleared(ctx, tasks):
             held += ["plan item %s: %s; finish that first or run them in the same step" % (task, why)
                      for why in waiting_reasons(item, by_id, together=tasks)]
     return held
+
+
+def _other_phase(ctx, registry, tasks):
+    """The project phase rule of plan.md. It holds also while a plugin owns the todo."""
+    if not tasks:
+        return []
+    items = {} if plan_owner(ctx.config) else {item["id"]: item for item in PlanStore(ctx).list()}
+    return phases.held(ctx, registry, tasks, items)
 
 
 def _link_plan_items(ctx, work_id, tasks):

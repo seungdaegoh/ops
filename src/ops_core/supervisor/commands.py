@@ -14,7 +14,7 @@ from ops_core.ext.loader import load_extensions
 from ops_core.ext.stacks import StackStore, inspect_stack
 from ops_core.plugin import draft as plugin_draft
 from ops_core.plugin.store import PluginStore, Refused, inspect_plugin
-from ops_core.plan import PlanStore
+from ops_core.plan import PlanStore, phases
 from ops_core.plan.order import readiness
 from ops_core.plan.views import ViewStore
 from ops_core.plan.owner import outside_note, plan_location, PlanConflict, plan_owner, read_plan
@@ -129,6 +129,16 @@ def add_arguments(top):
     p.add_argument("--note")
     p.add_argument("--work-id", help="needed only when several works of this step are open")
     step.add_parser("check", help="list time sessions and works that are still open (read-only; exit 1 when any)")
+
+    proj = top.add_parser("project", help="the project plan (plan.md): status, check, and approved phase changes").add_subparsers(dest="project_cmd", required=True)
+    proj.add_parser("show", help="each project: status, current phase, open items")
+    proj.add_parser("check", help="can the file be read (exit 1: no, with line numbers)")
+    p = proj.add_parser("set", help="change one line; without --approve only shows it")
+    p.add_argument("code")
+    p.add_argument("--phase", type=int)
+    p.add_argument("--status")
+    p.add_argument("--approve", metavar="WORDS", help="the user's own words of approval")
+    p.add_argument("--seen", metavar="SHA256", help="the sha256 the shown change had")
 
     plan = top.add_parser("plan", help="the plan and who owns its file").add_subparsers(dest="plan_cmd", required=True)
     plan.add_parser("show")
@@ -286,6 +296,18 @@ def _skill(ctx, registry, args):
     return 0
 
 
+def _project(ctx, registry, args):
+    items = [] if plan_owner(ctx.config) else PlanStore(ctx).list()
+    if args.project_cmd == "set":
+        out = phases.change(ctx, registry, args.code, phase=args.phase, status=args.status, approval=args.approve,
+                            seen=args.seen, items=items)
+        _print(out)
+        return 1 if out["refused"] else 0
+    out = phases.summary(ctx, items)
+    _print(out)
+    return 1 if args.project_cmd == "check" and out["errors"] else 0
+
+
 def _plan_view(ctx, args):
     store = ViewStore(ctx)
     if args.view_cmd == "list":
@@ -390,6 +412,8 @@ def run(ctx, registry, args):
             return _skill(ctx, registry, args)
         if args.group == "plugin":
             return _plugin(ctx, args)
+        if args.group == "project":
+            return _project(ctx, registry, args)
         if args.group == "step":
             return _step(ctx, registry, args)
         return _plan(ctx, args, registry)
