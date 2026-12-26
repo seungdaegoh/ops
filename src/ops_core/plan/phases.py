@@ -93,11 +93,12 @@ def parse(text):
             else:
                 wrong(number, "Status is one of %s, not %r" % (", ".join(STATUSES), value))
         else:
-            leading = re.match(r"\d+", value)
+            plain = value.lstrip("*_ ")           # the number may be written in bold
+            leading = re.match(r"\d+", plain)
             current["phase_line"] = number
             if leading:
                 current["phase"] = int(leading.group())
-            else:
+            elif not plain.casefold().startswith(("none", "not started", "없음", "-")):
                 wrong(number, "Current Phase starts with a number, not %r" % value)
     for code, row in projects.items():
         if row["phase"] is not None and row["phases"] and row["phase"] not in row["phases"]:

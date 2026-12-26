@@ -13,6 +13,7 @@ from ops_core.ext import scaffold
 from ops_core.ext.loader import load_extensions
 from ops_core.ext.stacks import StackStore, inspect_stack
 from ops_core.plugin import draft as plugin_draft
+from ops_core.plugin import settings as plugin_settings
 from ops_core.plugin.store import PluginStore, Refused, inspect_plugin
 from ops_core.plan import PlanStore, phases
 from ops_core.plan.order import readiness
@@ -54,6 +55,7 @@ def add_arguments(top):
     p.add_argument("source")
     p.add_argument("--approve", metavar="SHA256", required=True, help="the digest the user reviewed (see inspect)")
     p.add_argument("--approve-plan", action="store_true", help="hand the plan file to the plugin as it declares")
+    p.add_argument("--use-setting", action="append", default=[], metavar="KEY", help="the user chose the plugin's value over theirs")
     p.add_argument("--follow-updates", action=argparse.BooleanOptionalAction, default=None,
                    help="also approve (or stop approving) the later versions its remote Git branch publishes")
     p = plugin.add_parser("draft", help="write the files of a new skill-only plugin; registers nothing, overwrites nothing")
@@ -65,6 +67,7 @@ def add_arguments(top):
     p = plugin.add_parser("remove", help="remove a plugin; only when the user asks")
     p.add_argument("name")
     p.add_argument("--keep-plan", action="store_true", help="leave a plan entry that was edited after the approval")
+    p.add_argument("--remove-settings", action="store_true", help="also remove the values it added that nobody changed; only on a yes")
 
     skill = top.add_parser("skill", help="skills of the attached stacks").add_subparsers(dest="skill_cmd", required=True)
     skill.add_parser("list")
@@ -256,17 +259,18 @@ def _plugin(ctx, args):
     store = PluginStore(ctx)
     if args.plugin_cmd == "inspect":
         summary = inspect_plugin(ctx, args.source)
-        _print(dict(summary, current_plan=read_plan(ctx.root), since_approval=store.changes(summary)))
+        _print(dict(summary, current_plan=read_plan(ctx.root), since_approval=store.changes(summary),
+                    settings_plan=plugin_settings.plan(ctx.root, plugin_settings.check(summary["settings"]))))
     elif args.plugin_cmd == "draft":
         _print(plugin_draft.draft(ctx, args.folder, args.role, steps=args.step or ["work"], name=args.name))
     elif args.plugin_cmd == "add":
-        entry = store.add(args.source, args.approve, approve_plan=args.approve_plan, follow=args.follow_updates)
+        entry = store.add(args.source, args.approve, approve_plan=args.approve_plan, follow=args.follow_updates, use_settings=args.use_setting)
         _print(dict(entry, plan=read_plan(ctx.root), declared_commands=_declared_commands(ctx)))
     elif args.plugin_cmd == "list":
         _print({"plugins": store.list()})
     else:
-        store.remove(args.name, keep_plan=args.keep_plan)
-        _print({"removed": args.name, "plan": read_plan(ctx.root), "declared_commands": _declared_commands(ctx)})
+        left = store.remove(args.name, keep_plan=args.keep_plan, remove_settings=args.remove_settings)
+        _print(dict(left, removed=args.name, plan=read_plan(ctx.root), declared_commands=_declared_commands(ctx)))
     return 0
 
 

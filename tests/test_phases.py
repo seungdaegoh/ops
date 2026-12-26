@@ -9,7 +9,7 @@ PLAN = """# Plan
 ## Project RU — Real user
 - Goal: a skill that runs
 - Status: active
-- Current Phase: 1 (design)
+- Current Phase: **1 design** since May
 Free text stays.
 
 ### Phase 1 — gather
@@ -20,6 +20,9 @@ Free text stays.
 
 ## Project NO — New ops
 - Status: finished
+
+## Project SV — server
+- Current Phase: **없음(시작 전)**
 """
 
 
@@ -62,6 +65,7 @@ class PhasesTest(PluginCase):
         self.assertIn("Phase 1", held.stderr)
         self.assertIn("Status is one of", self.begin("other").stderr)      # only that project is held
         self.assertEqual(self.cli("project", "check").returncode, 1)
+        self.assertEqual([e["project"] for e in self.ok("project", "show")["errors"]], ["NO"])
 
     def test_a_phase_changes_only_with_approval_and_only_that_line(self):
         self.write()
@@ -73,7 +77,7 @@ class PhasesTest(PluginCase):
         stale = self.cli("project", "set", "RU", "--phase", "2", "--approve", "yes", "--seen", "0" * 64)
         self.assertNotEqual(stale.returncode, 0)
         self.assertTrue(self.ok("project", "set", "RU", "--phase", "2", "--approve", "yes, go on", "--seen", shown["sha256"])["applied"])
-        self.assertEqual(self.plan.read_bytes(), before.replace(b"- Current Phase: 1 (design)", b"- Current Phase: 2"))
+        self.assertEqual(self.plan.read_bytes(), before.replace(b"- Current Phase: **1 design** since May", b"- Current Phase: 2"))
         self.assertEqual(self.begin("two").returncode, 0)
 
     def test_a_missing_configured_file_is_told_and_another_is_not_used(self):

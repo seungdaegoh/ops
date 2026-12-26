@@ -19,6 +19,8 @@ from ops_core.ledger import user_time
 from ops_core.plan.owner import outside_note, plan_location, plan_owner
 from ops_core.plugin.store import PluginStore
 from ops_core.plan import phases
+from ops_core.ext.registry import CORE_SETTING_KEYS
+from ops_core.core.config import read_json_object
 from ops_core.supervisor import commands as talk_commands
 from ops_core.supervisor import status as status_mod
 from ops_core.supervisor.service import prepare_gate
@@ -160,6 +162,16 @@ def _cycle(registry, args):
     return 0
 
 
+def _plugin_keys(registry, path):
+    """(key, block) for each setting in the legacy file that a plugin's own block knows and Core does not."""
+    try:
+        keys = read_json_object(path)
+    except (OSError, ValueError):
+        return []
+    return [(key, block) for key in keys if key not in CORE_SETTING_KEYS
+            for block, known in registry.config_blocks.items() if key in known]
+
+
 def _checkup(ctx, registry):
     print("root:       %s" % ctx.root)
     print("state dir:  %s" % ctx.state_dir)
@@ -171,6 +183,8 @@ def _checkup(ctx, registry):
             print("warning:    release_ops.json is a legacy name; move workspace settings to ops.json")
         elif label == "./config.json":
             print("warning:    config.json is a legacy workspace override; move user settings to ops.json")
+            for key, block in _plugin_keys(registry, path):
+                print("warning:    config.json `%s` is a plugin's setting: it goes in ops.json as `%s.%s`" % (key, block, key))
     owner = plan_owner(ctx.config)
     plan_file = ctx.root / (plan_location(ctx.config) or "todo.md")
     print("plan file:  %s   owner: %s%s" % (plan_file, owner or "core", "" if plan_file.is_file() else "   (not found)"))
