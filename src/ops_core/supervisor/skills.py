@@ -31,6 +31,11 @@ def read_internal_skill(name):
     return path.read_text(encoding="utf-8")
 
 
+def internal_skill_path(name):
+    read_internal_skill(name)          # the same checks of the name
+    return core_skill_root() / "internal" / name / "SKILL.md"
+
+
 def internal_skill_summary(name):
     """The first sentence after the title of an internal skill: what it is for."""
     for line in read_internal_skill(name).splitlines()[1:]:
