@@ -14,9 +14,9 @@ END = "<!-- ops: talk end -->"
 SECTION = "\n".join((
     START,
     "## Work requests",
-    "Start every work request with the `talk` skill, even when the user did not type `/talk`: making, fixing or changing",
-    "something, planning, running, checking status or connecting, and also a message that only says they have a request.",
-    "A simple question that needs no work is answered directly, without `talk`.",
+    "Start every work request with the `talk` skill, even when the user did not type `/talk`: making something, planning,",
+    "running, checking status or connecting, and also a message that only says they have a request.",
+    "A simple question, or a small fix or edit, is handled directly, without `talk`.",
     END,
 ))
 
