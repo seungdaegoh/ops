@@ -32,6 +32,7 @@ def _inside(root, cwd):
 
 def _thread(path, root, seen, problems):
     turns, current, session, model = [], None, None, None
+    answered = set()
     counted = totals = 0
     with open(path, encoding="utf-8", errors="replace") as handle:
         for line in handle:
@@ -70,7 +71,9 @@ def _thread(path, root, seen, problems):
                 continue
             if event in ("user_message", "agent_message"):
                 current.count_text(str(payload.get("message") or ""))
-            if payload.get("turn_id") not in (None, current.id[len("turn:"):]):
+                if event == "agent_message":
+                    answered.add(current.id)
+            if payload.get("turn_id") != current.id[len("turn:"):]:
                 continue
             current.advance(at)
             current.model = current.model or model
@@ -100,8 +103,8 @@ def _thread(path, root, seen, problems):
     for turn in turns:
         if turn.tokens == 0:
             continue                         # only copies of answers counted elsewhere
-        if turn.tokens is None and not (turn.wide_chars or turn.narrow_chars) and not turn.done:
-            continue
+        if turn.tokens is None and turn.id not in answered:
+            turn.tokens = 0                  # nothing answered, so nothing to estimate; its time still counts
         if turn.tokens is not None:
             turn.wide_chars = turn.narrow_chars = 0
         out.append(turn)
