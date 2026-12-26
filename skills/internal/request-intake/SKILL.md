@@ -6,7 +6,7 @@ Turn what the user said into a goal, an expected result, completion criteria, co
 The user's words, in the order they gave them; the current plan if any.
 
 ## Records to read
-`plan show` (is the item new or a revision?); `skill list` and `cycle list` for what is attached.
+`plan show` (is the item new or a revision?); `project show` (is there a `plan.md`, and which phase is current: an item of a project names its `project` and `phase`; work to be split into stages gets a `plan.md` only after the user approves the draft); `skill list` and `cycle list` for what is attached.
 
 ## Records to write
 None yet. The result goes to `plan` as proposed items; keep the user's own words where they define scope.

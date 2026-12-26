@@ -17,6 +17,7 @@ None. A status request changes no state, and `status` writes no file.
 3. A section with an `error` is reported by name with its message; the other sections are still shown.
 4. `knowledge` is a list of folders for you to read when the question needs them.
 5. A finished run shows its completed state first, then the report.
+6. `phases` holds the projects of `plan.md`: show each one's status, current phase of how many, and open items; show its `errors` with the line.
 
 ## Ask the user when
 Never for a read. Offer a next step only if something is open (`open_items`), a limit is near, an `edited_views` file is waiting, or a retryable target exists (a `failed`, `blocked` or stopped work).
