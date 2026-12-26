@@ -9,6 +9,7 @@ from pathlib import Path
 from ops_core.core.files import iter_files
 from ops_core.ledger import user_time
 from ops_core.ext.roles import applies
+from ops_core.ledger import gate
 from ops_core.supervisor import role_gate, rounds
 from ops_core.work import trace
 from ops_core.work.record import RecordError
@@ -53,7 +54,16 @@ def _skipped_roles(ctx, registry, store, state):
     if state.get("diagnoses") and not rounds.verdicts(events) and user_time.declared_kind(
             user_time.deep_settings(ctx), registry, step, strict=False) == "attended":
         about = state["diagnoses"]["work_id"]
-        return role_gate.missing(registry, store.load(about)["entrypoint"] if about else "work", events, ["diagnose-work"])
+        wanted = ["diagnose-work"]
+        if any(e.get("compare") for e in events):
+            wanted.append("solve-problem")
+        if gate.spent(ctx, registry):       # no role can be dispatched then, so none is waited for
+            return []
+        rows = role_gate.missing(registry, store.load(about)["entrypoint"] if about else "work", events, wanted)
+        had = {procedure for procedure, _ in role_gate.collected(events)}
+        if "solve-problem" in wanted and "solve-problem" not in had and not any(r.startswith("solve-problem") for r in rows):
+            rows.append("solve-problem")      # asked to compare: recorded also when no plugin brings the method
+        return rows
     done = rounds.verdicts(events)
     if done and done[-1]["verdict"] == "pass" and needs_pass(ctx, registry, store, state):
         return role_gate.missing(registry, step, role_gate.since_last_check(events), ["finalize-work"])

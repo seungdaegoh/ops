@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ops_core.ext.roles import PROCEDURES
+from ops_core.ledger import gate
 from ops_core.supervisor import rounds, skills
 from ops_core.work import record
 
@@ -161,6 +162,9 @@ def run(ctx, registry, args):
                          % (args.procedure, ", ".join(p for p in PROCEDURES if p != "extension-review")))
     if not args.input.strip():
         raise ValueError("nothing was dispatched: --input is empty")
+    over = gate.spent(ctx, registry)
+    if over:
+        raise ValueError("nothing was dispatched: %s. Tell the user and hold the work" % "; ".join(over))
     step = state["entrypoint"]
     if args.procedure == "diagnose-work" and step == "talk" and state.get("diagnoses"):
         about = state["diagnoses"]["work_id"]

@@ -113,6 +113,7 @@ def add_arguments(top):
     p.add_argument("--retry-of", metavar="WORK_ID", help="the finished work this one tries again (the user chose it); needs --reason")
     p.add_argument("--reason", help="why it is tried again and what is different now")
     p.add_argument("--means", action="append", help="file or folder used to make the result (repeat)")
+    p.add_argument("--compare", action="store_true", help="with `talk --diagnose`: also compare ways to fix it; change nothing")
     p.add_argument("--diagnose", nargs="?", const="", metavar="WORK_ID", help="find the cause first: in `talk` to answer why that work failed, "
                    "in an autonomous step to solve the problem")
     p = step.add_parser("verify", help="check the result of the open work, record this round and print the next step (exit 0: passed)")
@@ -408,7 +409,7 @@ def _step(ctx, registry, args):
                 entry["skill"]["sha256"] = hashlib.sha256(Path(entry["skill"]["path"]).read_bytes()).hexdigest()
                 entry["request"] = args.request
         return steps.begin(ctx, registry, step, tasks=args.task, title=args.title, mode=mode, entry=entry,
-                           retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose, means=args.means)
+                           retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose, compare=args.compare, means=args.means)
     if args.step_cmd == "end":
         return steps.end(ctx, registry, args.step, outcome=args.outcome, reports=args.report, note=args.note, work_id=args.work_id,
                          applied=args.applied, not_needed=args.not_needed)
