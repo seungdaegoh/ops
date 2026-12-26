@@ -67,6 +67,9 @@ class PlanStore:
         questions = item.get("open_questions")
         if questions is not None and not (isinstance(questions, list) and all(isinstance(q, str) and q for q in questions)):
             raise ValueError("open_questions must be a list of non-empty text")
+        phase = item.get("phase")
+        if phase is not None and (isinstance(phase, bool) or not isinstance(phase, int) or phase < 1):
+            raise ValueError("phase is a whole number of 1 or more; got %r" % (phase,))
         depends = item.get("depends_on")
         if depends is not None and not (isinstance(depends, list) and all(isinstance(d, str) and d and d != item.get("id") for d in depends)):
             raise ValueError("depends_on must be a list of ids of other plan items; got %r" % (depends,))

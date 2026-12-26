@@ -23,6 +23,8 @@ class Registry:
         self.watched_files = []
         self.status_sections = []
         self.hooks = {}            # event -> [callable]
+        self.task_phases = []      # (name, callable (ctx, task id) -> (project, phase) | None)
+        self.phase_checks = []     # (name, callable (ctx, project, from, to) -> why not | None)
         self.plan_checks = []      # callables (ctx, item, prior) -> None; raising refuses the plan save (see check_plan_item)
         self.stage_handlers = {point: [] for point in STAGE_POINTS}   # point -> [{name, handler}] (see add_stage_handler)
         self.registering = None    # the plugin whose `register` runs now: its handlers carry its name
@@ -117,6 +119,14 @@ class Registry:
 
     def on(self, event, callback):
         self.hooks.setdefault(event, []).append(callback)
+
+    def add_task_phase(self, resolver):
+        """`resolver(ctx, task_id)` returns (project code, phase) for an item of the todo this plugin owns, or None."""
+        self.task_phases.append((self.registering or "extension", resolver))
+
+    def add_phase_check(self, check):
+        """`check(ctx, project, from_phase, to_phase)` returns why the phase may not change yet, or None. It can only refuse."""
+        self.phase_checks.append((self.registering or "extension", check))
 
     def add_plan_check(self, check):
         """Declare a rule a plan item must meet before Core saves it. Core's own rules (acceptance, evidence for a completion)

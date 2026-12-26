@@ -18,6 +18,7 @@ from ops_core.ledger import usage as usage_mod
 from ops_core.ledger import user_time
 from ops_core.plan.owner import outside_note, plan_location, plan_owner
 from ops_core.plugin.store import PluginStore
+from ops_core.plan import phases
 from ops_core.supervisor import commands as talk_commands
 from ops_core.supervisor import status as status_mod
 from ops_core.supervisor.service import prepare_gate
@@ -196,6 +197,10 @@ def _checkup(ctx, registry):
         print("cycle:      %s  %s" % (c.id, " -> ".join("%s(%s)" % (st.name, st.kind) for st in c.steps)))
     for line in open_items_warning(ctx, registry):
         print("warning:    " + line)
+    for row in phases.summary(ctx)["projects"]:
+        print("project:    %-8s %s  phase %s of %d" % (row["code"], row["status"], row["phase"] or "-", row["phases"]))
+    for error in phases.read(ctx)["errors"]:
+        print("warning:    plan.md line %s: %s" % (error["line"], error["problem"]))
     for warning in registry.warnings:
         print("warning:    " + warning)
     for key in registry.unknown_config_keys(ctx.config):
@@ -264,7 +269,7 @@ def _print_limits(ctx):
 
 
 def _dispatch(ctx, registry, args, id_factory):
-    if args.group in ("stack", "plugin", "skill", "plan", "step"):
+    if args.group in ("stack", "plugin", "skill", "plan", "step", "project"):
         return talk_commands.run(ctx, registry, args)
     if args.group == "work":
         return work.run(ctx, registry, args, id_factory)
