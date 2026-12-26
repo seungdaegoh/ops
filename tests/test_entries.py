@@ -88,7 +88,7 @@ class EntriesTest(EntriesCase):
         self.add(folder)
         self.assertFalse(self.command("demo-think").exists())       # its skill is not attached yet
         self.library("demo-think", "demo-run")
-        self.assertTrue(self.command("demo-think").exists())
+        self.assertIn("run.py --root .", self.command("demo-think").read_text(encoding="utf-8"))
         self.ok("skill", "command", "remove", "demo-think")
         self.add(folder)
         self.assertFalse(self.command("demo-think").exists())       # the user's removal is kept

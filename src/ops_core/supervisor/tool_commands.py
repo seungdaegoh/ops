@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from ops_core.plugin.store import PluginStore
-from ops_core.supervisor.workspace import _MARKER, _write_if_changed
+from ops_core.supervisor.workspace import _MARKER, _write_if_changed, run_command
 
 TOOLS = (".claude", ".agents")
 _DECLARED = re.compile(r"^%s declared command of plugin: (.+) -->$" % re.escape(_MARKER), re.MULTILINE)
@@ -60,7 +60,7 @@ def add(ctx, skills, names, declared_by=None):
                        os.path.relpath(talk, ctx.root).replace(os.sep, "/"), name, name))
             if declared_by:
                 body += ("Begin it with `step begin talk --request \"/%s <the words typed after it>\"`: when that starts the step, do not begin "
-                         "another one.\n" % name)
+                         "another one. `ops` may not be on PATH: run it from the workspace root as `%s`.\n" % (name, run_command(ctx)))
                 body += "%s declared command of plugin: %s -->\n" % (_MARKER, declared_by)
             _write_if_changed(pointer, body.encode("utf-8"))
             installed.append(str(pointer))

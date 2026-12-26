@@ -65,8 +65,7 @@ def initialize_workspace(ctx, tools="auto"):
     retired_internal = _remove_retired_internal(state_skills)
     master = state_skills / "talk" / "SKILL.md"
     digest = hashlib.sha256(master.read_bytes()).hexdigest()
-    launcher = Path(__file__).resolve().parents[3] / "run.py"
-    command = "%s %s --root ." % ("python" if os.name == "nt" else "python3", _quoted(os.path.relpath(launcher, ctx.root).replace(os.sep, "/")))
+    command = run_command(ctx)
     installed, conflicts = [], []
     for tool in selected:
         pointer = ctx.root / ("." + tool) / "skills" / "talk" / "SKILL.md"
@@ -97,6 +96,12 @@ def _description(master):
         if line.startswith("description:"):
             return line
     raise ValueError("no description line in %s" % master)
+
+
+def run_command(ctx):
+    """How `ops` is run from the workspace root; written into the pointers because `ops` may not be on PATH."""
+    launcher = Path(__file__).resolve().parents[3] / "run.py"
+    return "%s %s --root ." % ("python" if os.name == "nt" else "python3", _quoted(os.path.relpath(launcher, ctx.root).replace(os.sep, "/")))
 
 
 def _write_if_changed(path, content):
