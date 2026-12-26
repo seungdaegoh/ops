@@ -13,7 +13,7 @@ import sys
 from datetime import datetime
 
 from ops_core.ext import attention
-from ops_core.ledger import user_time
+from ops_core.ledger import gate, user_time
 from ops_core.plan import PlanStore, phases, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
@@ -34,14 +34,15 @@ def _say(result):
 
 
 def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None, diagnose=None, means=None,
-          entry=None):
+          entry=None, compare=False):
     """Declared? -> the time rule of its kind -> a work record (an open twin is reused). Prints one JSON object.
 
     `retry_of` names a finished work that is tried again: it gets a new work linked to it, with the reason and the attempt
     number. An open (also paused) work is not retried but continued under its own id.
 
     `diagnose` ("" or the id of the work that failed) makes finding the cause the first step: in a conversation to answer why,
-    in an autonomous step to solve the problem."""
+    in an autonomous step to solve the problem. `compare` (a conversation asked to compare ways to fix it) adds the solving
+    role after the cause; nothing is changed."""
     try:
         kind = user_time.declared_kind(user_time.deep_settings(ctx), registry, step)
     except ValueError as exc:
@@ -54,6 +55,12 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
     tasks = list(tasks or [])
     about_step = step          # whose plugins bring the methods: the step itself, or that of the work asked about
     try:
+        if compare and (diagnose is None or kind != "attended"):
+            raise ValueError("--compare goes with `step begin talk --diagnose`: it only compares ways to fix it")
+        if kind != "attended":
+            over = gate.spent(ctx, registry)
+            if over:
+                raise ValueError("%s. Tell the user; a limit is changed only by them" % "; ".join(over))
         if means:
             if kind == "attended":
                 raise ValueError("--means is for a step that makes a result")
@@ -141,8 +148,9 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         out.update(round=rounds.current_round(events, limit), max_rounds=limit,
                    next=with_methods(registry, step, rounds.next_step(events, registry, step)))
     elif work_id and diagnose is not None:      # only the cause is asked for: nothing is changed, so there is no round
-        _mark_problem(ctx, store, work_id, diagnose)
-        out["next"] = with_methods(registry, about_step, {"procedure": "diagnose-work", "then": ["answer"], "about": diagnose or None})
+        _mark_problem(ctx, store, work_id, diagnose, compare)
+        then = ["solve-problem", "answer"] if compare else ["answer"]
+        out["next"] = with_methods(registry, about_step, {"procedure": "diagnose-work", "then": then, "about": diagnose or None})
     only = "diagnose" if kind == "attended" and diagnose is not None else None
     try:
         plugins = delivered(registry, about_step, only)
@@ -231,8 +239,10 @@ def _problem_step(ctx, registry, store, step, kind, about):
         raise ValueError("%s is a work of step %r: use `step begin %s --diagnose %s`" % (about, failed, failed, about))
 
 
-def _mark_problem(ctx, store, work_id, about):
+def _mark_problem(ctx, store, work_id, about, compare=False):
     event = {"event_type": "diagnose", "at": record.iso(ctx.now), "about": about or None}
+    if compare:
+        event["compare"] = True
     store.append(work_id, event)
     return event
 

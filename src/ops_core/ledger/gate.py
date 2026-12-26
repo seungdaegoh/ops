@@ -58,6 +58,30 @@ def decide(config, ledger, values, calls=1, hours_used=None, day_used=None):
                 basis="historical_input_output_estimate" if values else "no_call_history")
 
 
+def spent(ctx, registry):
+    """Why no new work may start: the tokens already used reach a limit. Nothing is estimated here, so a workspace without
+    call history is not held. A usage source that cannot be read holds nothing either."""
+    from datetime import timedelta
+    from ops_core.ledger import usage      # here, because usage reads the ledger this module reads
+
+    try:
+        ledger, _ = usage.sync(ctx, registry)
+    except (OSError, ValueError):
+        return []
+    cfg = ctx.config.data
+    reasons = []
+    weekly = cfg["limits"].get("tokens")
+    if weekly is not None and ledger["actual"]["tokens"] >= weekly:
+        reasons.append("this week's token limit is used up (%d of %d)" % (ledger["actual"]["tokens"], weekly))
+    daily = (cfg.get("daily_limits") or {}).get("tokens")
+    if daily is not None:
+        low = tz.day_start(ctx.now, cfg["timezone"], (cfg.get("reset") or {}).get("time", "00:00"), cfg.get("fixed_zones"))
+        used = led.used_between(ledger, low, low + timedelta(days=1))[0]
+        if used >= daily:
+            reasons.append("today's token limit is used up (%d of %d)" % (used, daily))
+    return reasons
+
+
 def ledger_samples(ledger):
     """Measured token amounts already in the ledger (current week and history). Used only when the call history of this machine
     has no sample for the request; estimates and hours-only records are not samples."""
