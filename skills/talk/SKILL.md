@@ -1,6 +1,6 @@
 ---
 name: talk
-description: Use for any request to think, plan, run, continue, check status, diagnose or wrap up work in this workspace, in any language, even a one-word request such as think or run. Talks ideas through, gathers goals, completion criteria and constraints into a plan, runs it, shows status and recovers, using the configured Ops Core, plugins and attached stacks.
+description: Use for any request to think, plan, run, continue, check status, diagnose or wrap up work in this workspace, or to connect, attach, add or approve a folder, stack, plugin or skills, in any language, even a one-word request such as think or run. Talks ideas through, gathers goals, completion criteria and constraints into a plan, runs it, shows status and recovers, using the configured Ops Core, plugins and attached stacks.
 ---
 
 # Talk
