@@ -1,6 +1,6 @@
 ---
 name: talk
-description: Use for any request to make, create, build, fix or change something, or to think, plan, run, continue, check status, diagnose or wrap up work in this workspace, or to connect, attach, add or approve a folder, stack, plugin or skills, in any language, even a one-word request such as think or run, or a message that only says the user has a request or wants something. Not for a simple question that needs no work. Talks ideas through, gathers goals, completion criteria and constraints into a plan, runs it, shows status and recovers, using the configured Ops Core, plugins and attached stacks.
+description: Use for any request to make, create or build something, or to think, plan, run, continue, check status, diagnose or wrap up work in this workspace, or to connect, attach, add or approve a folder, stack, plugin or skills, in any language, even a one-word request such as think or run, or a message that only says the user has a request or wants something. Not for a simple question that needs no work, or for a small fix or edit, which is done directly. Talks ideas through, gathers goals, completion criteria and constraints into a plan, runs it, shows status and recovers, using the configured Ops Core, plugins and attached stacks.
 ---
 
 # Talk
