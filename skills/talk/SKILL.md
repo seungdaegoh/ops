@@ -1,6 +1,6 @@
 ---
 name: talk
-description: Use for any request to think, plan, run, continue, check status, diagnose or wrap up work in this workspace, in any language, even a one-word request such as think or run. Talks ideas through, gathers goals, completion criteria and constraints into a plan, runs it, shows status and recovers, using the configured Ops Core, plugins and attached stacks.
+description: Use for any request to think, plan, run, continue, check status, diagnose or wrap up work in this workspace, or to connect, attach, add or approve a folder, stack, plugin or skills, in any language, even a one-word request such as think or run. Talks ideas through, gathers goals, completion criteria and constraints into a plan, runs it, shows status and recovers, using the configured Ops Core, plugins and attached stacks.
 ---
 
 # Talk
@@ -12,6 +12,8 @@ Commands are `ops --root <workspace> ...`; when `ops` is not on PATH, use the co
 ## 1. Start and time
 
 Look first: `skill list` (attached skills), `cycle list` (declared steps; Core's own cycle `core` has `talk` attended and `work` autonomous), `plan show` (who owns the plan). `status` shows everything at once, read-only. If an attached skill fits the request, read its `SKILL.md` completely before starting anything. Tool paths inside it are relative to that skill's `library_root`. The library is read-only: the plan, todo, reports, ideas and knowledge a skill reads or writes are the workspace's, never the library's own copies. A library tool that can only write inside the library is not run; do its step in the workspace with Core's commands.
+
+A request that is only "think" or "run" (in any language) means the attached way of doing it: when a plugin declares the steps `think-tasks` and `run-tasks` and those skills are attached, use `think-tasks` for "think" and `run-tasks` for "run". Without them, use Core's own procedure. The user may ask for chosen skills to be typed as commands: `skill command add <name>...` (`list`, `remove`).
 
 One conversation is one `talk` session. Start it with `step begin talk` (it counts the person's time and opens a work record). Before each question to the user run `time check talk`. Exit 3: the limit is reached, save and stop. Exit 4: ask whether to continue; on yes run `time ack`. Close it with `step end talk` before you start an autonomous step (the person is not talking to you while you work, and an open session counts that time as theirs), otherwise in your last answer, and then run `step check` (nothing may stay open). A question to the user does not close the session: while you wait for the answer it stays open, and the answer continues the same session (do not `step end talk` and begin again around a question). A session left open is counted too low.
 
