@@ -85,6 +85,33 @@ def _project(ctx):
     return {"code": found["code"], "name": found["name"], "target": str(path), "target_exists": path.is_dir()}
 
 
+def _short(tokens):
+    return "%.1fM" % (tokens / 1e6) if tokens >= 100000 else "%.0fK" % (tokens / 1e3) if tokens >= 1000 else str(tokens)
+
+
+def _usage(ledger):
+    """This week's collected tokens by tool and model, and how much of them is an estimate."""
+    by_tool, by_model, total, estimated, empty = {}, {}, 0, 0, 0
+    for event in ledger.get("events", []):
+        tool = event.get("tool")
+        tokens = event["tokens"] if event.get("tokens_known", True) else 0
+        total += tokens
+        basis = str(event.get("basis") or "")
+        estimated += tokens if basis.startswith("estimated_") else 0
+        empty += basis == "estimated_none"
+        if tool:
+            by_tool[tool] = by_tool.get(tool, 0) + tokens
+            model = event.get("model") or "unknown"
+            by_model[model] = by_model.get(model, 0) + tokens
+    share = round(100 * estimated / total) if total else 0
+    summary = _short(total) + (" (about %d%% estimated)" % share if estimated else "")
+    out = {"tokens": total, "estimated_tokens": estimated, "estimated_percent": share, "summary": summary,
+           "by_tool": by_tool, "by_model": by_model}
+    if empty:
+        out["turns_with_nothing_to_estimate_from"] = empty
+    return out
+
+
 def build(ctx, registry):
     warnings = []
     ledger = led.transition(led.read_ledger(led.ledger_path(ctx)), ctx.config.data, ctx.now)    # rolled in memory only
@@ -100,6 +127,7 @@ def build(ctx, registry):
     return {
         "now": ctx.now.isoformat(),
         "ledger": {"week_start": ledger["week_start"], "next_reset": ledger["next_reset"], "actual": ledger["actual"], "limits": ledger["limits"]},
+        "usage": _usage(ledger),
         "ai_time": {name: {k: ai[name][k] for k in ("start", "a", "b", "parallel", "events", "estimated")} for name in ("week", "day")},
         "person_time": _person_time(ctx),
         "work": _work(ctx, registry),
