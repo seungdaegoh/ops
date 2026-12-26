@@ -22,6 +22,7 @@ from ops_core.supervisor import commands as talk_commands
 from ops_core.supervisor import status as status_mod
 from ops_core.supervisor.service import prepare_gate
 from ops_core.supervisor.steps import open_items_warning
+from ops_core.supervisor import instructions
 from ops_core.supervisor.setup import SetupConflict, setup_workspace
 from ops_core.work import record as work
 
@@ -33,6 +34,8 @@ def build_parser(registry=None):
     ap.add_argument("--now", help=argparse.SUPPRESS)  # tests: a fixed timezone-aware ISO time
     top = ap.add_subparsers(dest="group", required=True)
     setup = top.add_parser("setup", help="create ops/, ops.json, todo.md, and the talk skill pointer")
+    setup.add_argument("--add-instructions", action="store_true",
+                       help="also add the talk section to an AGENTS.md or CLAUDE.md of yours")
     setup.add_argument("--state-dir", help="choose a different Core state directory if ops/ is already in use")
     setup.add_argument("--view", help="choose a different generated plan view path if todo.md already exists")
     setup.add_argument("--tools", choices=("auto", "claude", "agents", "none"), default="auto",
@@ -262,7 +265,8 @@ def _dispatch(ctx, registry, args, id_factory):
         return work.run(ctx, registry, args, id_factory)
     if args.group == "setup":
         try:
-            result = setup_workspace(args.root, ctx, tools=args.tools, state_dir=args.state_dir, view=args.view)
+            result = setup_workspace(args.root, ctx, tools=args.tools, state_dir=args.state_dir, view=args.view,
+                                     add_instructions=args.add_instructions)
         except (SetupConflict, OSError, ValueError) as e:
             print("ops setup: %s" % e, file=sys.stderr)
             return 2
@@ -277,6 +281,15 @@ def _dispatch(ctx, registry, args, id_factory):
             print("skill:      %s" % pointer)
         for conflict in result["skills"]["conflicts"]:
             print("warning:    kept existing skill: %s" % conflict, file=sys.stderr)
+        notes = result["instructions"]
+        for path in notes["written"]:
+            print("guidance:   %s" % path)
+        if notes["waiting"]:
+            print("not added:  %s is yours. To have work requests start `talk` without typing it, this section is "
+                  "needed; after the user agrees, run `setup --add-instructions`:\n%s"
+                  % (", ".join(notes["waiting"]), instructions.SECTION))
+        for path in notes["unreadable"]:
+            print("warning:    left as it is (not UTF-8, or broken ops marks): %s" % path, file=sys.stderr)
         if result["todo_conflict"]:
             print("warning:    kept existing todo.md; choose another view path to enable the generated plan", file=sys.stderr)
         _print_limits(replace(ctx, config=load_config(args.root, config_path=args.config)))

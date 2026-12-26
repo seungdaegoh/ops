@@ -51,11 +51,11 @@ def add(ctx, skills, names):
             master = os.path.relpath(skill["path"], pointer.parent).replace(os.sep, "/")
             body = ("---\nname: %s\ndescription: %s\n---\n\n"
                     "%s skill command for: %s -->\n"
-                    "The user chose the attached skill `%s` by typing its command. Read `%s` and follow it, and for this "
+                    "The user chose the attached skill `%s` by typing its command. Read `%s` (from the workspace root) and follow it, and for this "
                     "request use that skill without asking which one: read it (`skill show %s`) and work by it, beginning "
                     "the step `%s` when a cycle declares that step.\n"
                     % (name, json.dumps(skill["description"] or name, ensure_ascii=False), _MARKER, master, name,
-                       os.path.relpath(talk, pointer.parent).replace(os.sep, "/"), name, name))
+                       os.path.relpath(talk, ctx.root).replace(os.sep, "/"), name, name))
             _write_if_changed(pointer, body.encode("utf-8"))
             installed.append(str(pointer))
     return installed, conflicts

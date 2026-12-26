@@ -73,13 +73,14 @@ def initialize_workspace(ctx, tools="auto"):
         if pointer.exists() and (not pointer.is_file() or not _ours(pointer.read_text(encoding="utf-8", errors="replace"))):
             conflicts.append(str(pointer))
             continue
-        relative_master = os.path.relpath(master, pointer.parent)
+        from_root = os.path.relpath(master, ctx.root).replace(os.sep, "/")
         body = ("---\nname: talk\n%s\n---\n\n"
                 "%s master: %s sha256: %s -->\n"
-                "Read and follow this Core skill source, including its internal procedure references. "
+                "Read and follow this Core skill source, `%s` from the workspace root, including its internal procedure "
+                "references. "
                 "Internal procedures are not separate agent skills.\n"
                 "`ops` in that source may not be on PATH. In this workspace, run it from the workspace root as "
-                "`%s`.\n" % (_description(master), _MARKER, relative_master, digest[:16], command))
+                "`%s`.\n" % (_description(master), _MARKER, from_root, digest[:16], from_root, command))
         _write_if_changed(pointer, body.encode("utf-8"))
         installed.append(str(pointer))
     return {"state_skills": str(state_skills), "master": str(master), "pointers": installed, "conflicts": conflicts,
