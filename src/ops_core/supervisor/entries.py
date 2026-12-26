@@ -1,0 +1,69 @@
+"""Words a plugin declares (`entries` in plugin.json) and the step each one starts. The program decides, not the agent.
+
+A word starts its step only when the request is that word alone, or the word and one of its mode words (then anything).
+Other requests that begin with the word are only reported as candidates. No plugin name is known here.
+"""
+from ops_core.plugin.store import PluginStore
+from ops_core.supervisor.skills import list_attached_skills
+
+# Words about connecting and approving stay with `talk`: a plugin may not take them over.
+RESERVED = ("approve", "yes", "no", "connect", "attach", "detach", "remove", "add", "talk", "승인", "연결", "해제", "거절")
+
+
+def words_of(request):
+    return " ".join(str(request).split()).casefold()
+
+
+def declared(ctx):
+    """{word: [(plugin name, entry)]} from what the user approved."""
+    found = {}
+    for plugin in PluginStore(ctx).read()["plugins"]:
+        for entry in plugin.get("entries") or []:
+            for word in entry["words"]:
+                found.setdefault(words_of(word), []).append((plugin["name"], entry))
+    return found
+
+
+def _match(text, table):
+    """(word, mode, rest) of an exact use, or None."""
+    for word in sorted(table, key=len, reverse=True):
+        if text == word:
+            return word, None, ""
+        if not text.startswith(word + " "):
+            continue
+        after = text[len(word) + 1:]
+        for _, entry in table[word]:
+            for mode, spoken in (entry.get("modes") or {}).items():
+                for item in sorted(map(words_of, spoken), key=len, reverse=True):
+                    if after == item or after.startswith(item + " "):
+                        return word, mode, after[len(item):].strip()
+    return None
+
+
+def resolve(ctx, registry, request):
+    """{"kind": "none" | "candidate" | "conflict" | "broken" | "missing" | "entry", ...}"""
+    table = declared(ctx)
+    text = words_of(request).lstrip("/")
+    hit = _match(text, table)
+    if hit is None:
+        candidates = sorted({"%s (%s)" % (word, name) for word, rows in table.items() if text.startswith(word + " ")
+                             for name, _ in rows})
+        return {"kind": "candidate", "candidates": candidates} if candidates else {"kind": "none"}
+    word, mode, rest = hit
+    rows = table[word]
+    if len(rows) > 1:
+        chosen = (ctx.config.get("entries") or {}).get(word)
+        picked = [row for row in rows if row[0] == chosen]
+        if not picked:
+            return {"kind": "conflict", "word": word, "plugins": sorted(name for name, _ in rows)}
+        rows = picked
+    name, entry = rows[0]
+    broken = next((item for item in registry.broken_plugins if item["name"] == name), None)
+    if broken:
+        return {"kind": "broken", "word": word, "plugin": name, "reason": broken["reason"]}
+    wanted = entry.get("skill") or entry["step"]
+    skills = [item for item in list_attached_skills(registry) if item["name"] == wanted]
+    if len(skills) != 1:
+        return {"kind": "missing", "word": word, "plugin": name, "skill": wanted}
+    return {"kind": "entry", "word": word, "plugin": name, "step": entry["step"], "mode": mode, "rest": rest,
+            "skill": {"name": wanted, "path": skills[0]["path"]}}

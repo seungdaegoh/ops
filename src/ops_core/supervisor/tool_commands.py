@@ -9,9 +9,11 @@ import os
 import re
 from pathlib import Path
 
+from ops_core.plugin.store import PluginStore
 from ops_core.supervisor.workspace import _MARKER, _write_if_changed
 
 TOOLS = (".claude", ".agents")
+_DECLARED = re.compile(r"^%s declared command of plugin: (.+) -->$" % re.escape(_MARKER), re.MULTILINE)
 _LINE = re.compile(r"^%s skill command for: (.+) -->$" % re.escape(_MARKER), re.MULTILINE)
 
 
@@ -27,7 +29,7 @@ def _source(pointer):
     return Path(os.path.normpath(os.path.join(str(pointer.parent), found.group(1)))) if found else None
 
 
-def add(ctx, skills, names):
+def add(ctx, skills, names, declared_by=None):
     """`skills` are the attached ones (name, description, path). Returns (installed, conflicts)."""
     by_name = {}
     for skill in skills:
@@ -56,9 +58,66 @@ def add(ctx, skills, names):
                     "the step `%s` when a cycle declares that step.\n"
                     % (name, json.dumps(skill["description"] or name, ensure_ascii=False), _MARKER, master, name,
                        os.path.relpath(talk, ctx.root).replace(os.sep, "/"), name, name))
+            if declared_by:
+                body += "%s declared command of plugin: %s -->\n" % (_MARKER, declared_by)
             _write_if_changed(pointer, body.encode("utf-8"))
             installed.append(str(pointer))
     return installed, conflicts
+
+
+def declarer(pointer):
+    """The plugin a command was made for by its declaration, or None for one the user asked for."""
+    found = _DECLARED.search(Path(pointer).read_text(encoding="utf-8", errors="replace"))
+    return found.group(1) if found else None
+
+
+def sync(ctx, skills):
+    """Make the commands the approved plugins declare, once their skills are attached; drop the ones no longer declared.
+
+    A command the user asked for or a file of the user's is left as it is. Returns what was made, kept and held back.
+    """
+    plugins = PluginStore(ctx).read()["plugins"]
+    wanted, held = {}, []
+    for plugin in plugins:
+        for name in plugin.get("commands") or []:
+            if name not in (plugin.get("removed_commands") or []):
+                wanted.setdefault(name, []).append(plugin["name"])
+    attached = [item["name"] for item in skills]
+    for name, owners in list(wanted.items()):
+        if len(owners) > 1:
+            held.append("%s: declared by %s; ask the user which one" % (name, ", ".join(sorted(owners))))
+            del wanted[name]
+        elif attached.count(name) != 1:
+            held.append("%s: no single attached skill of that name" % name)
+            del wanted[name]
+    gone = []
+    for row in listed(ctx):
+        owners = [declarer(path) for path in row["files"]]
+        if owners[0] and wanted.get(row["name"]) != [owners[0]]:
+            gone.append(row["name"])
+    removed = remove(ctx, gone) if gone else []
+    made, kept = [], []
+    existing = {row["name"]: declarer(row["files"][0]) for row in listed(ctx)}
+    for name, (owner,) in sorted(wanted.items()):
+        if name in existing and existing[name] is None:
+            continue        # the user's own request made it
+        installed, conflicts = add(ctx, skills, [name], declared_by=owner)
+        made += installed
+        kept += conflicts
+    return {"made": made, "removed": removed, "kept_user_files": kept, "held": held}
+
+
+def set_removed(ctx, names, removed):
+    """Remember that the user removed (or asked again for) declared commands, so an update does not bring them back."""
+    store = PluginStore(ctx)
+    with store._locked() as data:
+        for plugin in data["plugins"]:
+            off = set(plugin.get("removed_commands") or [])
+            mine = set(plugin.get("commands") or []) & set(names)
+            off = off | mine if removed else off - mine
+            if off or "removed_commands" in plugin:
+                plugin["removed_commands"] = sorted(off)
+        store._write(data)
 
 
 def listed(ctx):

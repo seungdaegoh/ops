@@ -20,7 +20,7 @@ CONTINUATION_PREFIX = "This session is being continued from a previous conversat
 def folder(ctx, environ=None):
     """(folder, was it named by the user)."""
     environ = os.environ if environ is None else environ
-    override = environ.get("OPS_TRANSCRIPT_DIR") or environ.get("SKILL_FORGE_TRANSCRIPT_DIR")
+    override = environ.get("OPS_TRANSCRIPT_DIR")
     if override:
         return Path(override), True
     return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(ctx.root)), False

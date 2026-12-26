@@ -3,12 +3,14 @@
 Exit codes: 0 done, 1 refused (an approval does not match, or a conflict the user must settle), 2 usage error.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
 from pathlib import Path
 
 from ops_core.ext import scaffold
+from ops_core.ext.loader import load_extensions
 from ops_core.ext.stacks import StackStore, inspect_stack
 from ops_core.plugin import draft as plugin_draft
 from ops_core.plugin.store import PluginStore, Refused, inspect_plugin
@@ -16,7 +18,7 @@ from ops_core.plan import PlanStore
 from ops_core.plan.order import readiness
 from ops_core.plan.views import ViewStore
 from ops_core.plan.owner import outside_note, plan_location, PlanConflict, plan_owner, read_plan
-from ops_core.supervisor import rounds, steps
+from ops_core.supervisor import entries, rounds, steps
 from ops_core.supervisor.service import save_plan_item
 from ops_core.work.record import RecordError
 from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill
@@ -101,6 +103,7 @@ def add_arguments(top):
     p.add_argument("--task", action="append", help="plan item id (repeat); the work is linked to it")
     p.add_argument("--title")
     p.add_argument("--mode")
+    p.add_argument("--request", help="with `talk`: the user's words as said; a word a plugin declares starts its step instead")
     p.add_argument("--retry-of", metavar="WORK_ID", help="the finished work this one tries again (the user chose it); needs --reason")
     p.add_argument("--reason", help="why it is tried again and what is different now")
     p.add_argument("--means", action="append", help="file or folder used to make the result (repeat)")
@@ -154,6 +157,13 @@ def _brief(stack):
     return out
 
 
+def _declared_commands(ctx):
+    """After stacks or plugins changed: read the attached skills again and bring the declared commands up to date."""
+    fresh = load_extensions(ctx.config)
+    StackStore(ctx).restore(fresh)
+    return tool_commands.sync(ctx, list_attached_skills(fresh))
+
+
 def _stack(ctx, registry, args):
     store = StackStore(ctx)
     if args.stack_cmd == "inspect":
@@ -170,6 +180,7 @@ def _stack(ctx, registry, args):
         out = _brief(stack)
         out["pending"] = ["code approval"] if stack["code_files"] and not stack["code_enabled"] else []
         out["plan"] = read_plan(ctx.root)
+        out["declared_commands"] = _declared_commands(ctx)
         _print(out)
         return 0
     if args.stack_cmd == "create":
@@ -207,6 +218,7 @@ def _stack(ctx, registry, args):
     removed = []
     if source:
         removed = tool_commands.remove(ctx, below=source if os.path.isabs(source) else ctx.root / source)
+    removed += _declared_commands(ctx)["removed"]
     _print({"detached": args.name, "plan": read_plan(ctx.root), "kept_declaration": kept, "removed_commands": removed})
     return 0
 
@@ -231,12 +243,13 @@ def _plugin(ctx, args):
     elif args.plugin_cmd == "draft":
         _print(plugin_draft.draft(ctx, args.folder, args.role, steps=args.step or ["work"], name=args.name))
     elif args.plugin_cmd == "add":
-        _print(dict(store.add(args.source, args.approve, approve_plan=args.approve_plan, follow=args.follow_updates), plan=read_plan(ctx.root)))
+        entry = store.add(args.source, args.approve, approve_plan=args.approve_plan, follow=args.follow_updates)
+        _print(dict(entry, plan=read_plan(ctx.root), declared_commands=_declared_commands(ctx)))
     elif args.plugin_cmd == "list":
         _print({"plugins": store.list()})
     else:
         store.remove(args.name, keep_plan=args.keep_plan)
-        _print({"removed": args.name, "plan": read_plan(ctx.root)})
+        _print({"removed": args.name, "plan": read_plan(ctx.root), "declared_commands": _declared_commands(ctx)})
     return 0
 
 
@@ -247,11 +260,14 @@ def _skill(ctx, registry, args):
         if args.command_cmd == "list":
             _print({"commands": tool_commands.listed(ctx)})
         else:
+            names = args.names or [row["name"] for row in tool_commands.listed(ctx)]
+            tool_commands.set_removed(ctx, names, True)
             _print({"removed": tool_commands.remove(ctx, args.names or None)})
         return 0
     skills = list_attached_skills(registry)
     if args.skill_cmd == "command":
         installed, conflicts = tool_commands.add(ctx, skills, args.names)
+        tool_commands.set_removed(ctx, args.names, False)
         _print({"installed": installed, "kept_user_files": conflicts})
         return 0
     libraries = {item["name"]: item["source"] for item in registry.stacks}
@@ -334,7 +350,24 @@ def _step(ctx, registry, args):
         _print(role_flow.run(ctx, registry, args))
         return 0
     if args.step_cmd == "begin":
-        return steps.begin(ctx, registry, args.step, tasks=args.task, title=args.title, mode=args.mode,
+        step, mode, entry = args.step, args.mode, None
+        if args.request is not None:
+            if step != "talk":
+                print("ops: --request goes with `step begin talk`", file=sys.stderr)
+                return 2
+            entry = entries.resolve(ctx, registry, args.request)
+            if entry["kind"] in ("broken", "missing"):
+                print("ops: not started. %s" % (
+                    "the word %r belongs to plugin %s, which is broken: %s. Tell the user and ask" % (entry["word"], entry["plugin"], entry["reason"])
+                    if entry["kind"] == "broken" else
+                    "plugin %s names the skill %r for %r, and it is not attached" % (entry["plugin"], entry["skill"], entry["word"])),
+                      file=sys.stderr)
+                return 1
+            if entry["kind"] == "entry":
+                step, mode = entry["step"], entry["mode"] or mode
+                entry["skill"]["sha256"] = hashlib.sha256(Path(entry["skill"]["path"]).read_bytes()).hexdigest()
+                entry["request"] = args.request
+        return steps.begin(ctx, registry, step, tasks=args.task, title=args.title, mode=mode, entry=entry,
                            retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose, means=args.means)
     if args.step_cmd == "end":
         return steps.end(ctx, registry, args.step, outcome=args.outcome, reports=args.report, note=args.note, work_id=args.work_id,

@@ -33,7 +33,8 @@ def _say(result):
     return list(result.out)
 
 
-def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None, diagnose=None, means=None):
+def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None, diagnose=None, means=None,
+          entry=None):
     """Declared? -> the time rule of its kind -> a work record (an open twin is reused). Prints one JSON object.
 
     `retry_of` names a finished work that is tried again: it gets a new work linked to it, with the reason and the attempt
@@ -158,6 +159,13 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         out["messages"].append("%s; show the user" % reason)
     if work_id is None:
         out["messages"].append("work not recorded: the entrypoint %r is excluded by policy" % step)
+    if entry and entry["kind"] != "none":      # which request, plugin and skill this start was chosen by
+        out["entry"] = entry
+        if work_id and entry["kind"] == "entry":
+            store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "refs": [entry["skill"]["path"]],
+                                   "note": "entry: %r -> %s %s mode %s skill %s %s" % (
+                                       entry["request"], entry["plugin"], entry["step"], entry["mode"] or "-",
+                                       entry["skill"]["name"], entry["skill"]["sha256"])})
     waiting = attention.find(ctx)
     if waiting:         # a change that needs the user's yes: ask before going on
         out["attention"] = waiting

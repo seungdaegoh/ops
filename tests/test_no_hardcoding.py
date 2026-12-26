@@ -39,6 +39,19 @@ class NoHardcodingTest(unittest.TestCase):
                         hits.append("%s:%d %s" % (path.name, n, pat))
         self.assertEqual(hits, [])
 
+    def test_skill_texts_and_their_installed_copy_are_clean(self):
+        """An agent reads these on every request: no extension's name, step or skill may be in them."""
+        hits = []
+        names = [r"SKILL_?forge", r"SKILL_FORGE", r"think-tasks", r"run-tasks", r"output_ws"]
+        texts = list(SRC.rglob("*.md")) + list((SRC.parent / "skills").rglob("*.md"))
+        code = list(SRC.rglob("*.py"))
+        for path in texts + code:
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                for pat in names:
+                    if re.search(pat, line, re.I if pat.startswith("SKILL") else 0):
+                        hits.append("%s:%d %s" % (path.relative_to(SRC.parent).as_posix(), n, pat))
+        self.assertEqual(hits, [])
+
     def test_source_is_clean(self):
         hits = []
         for path in SRC.rglob("*.py"):
