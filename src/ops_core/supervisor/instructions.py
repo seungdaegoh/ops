@@ -18,7 +18,8 @@ SECTION = "\n".join((
     "running, checking status or connecting, and also a message that only says they have a request.",
     "Questions about work or tasks go to `talk` too, in any language: what is in progress, what the tasks are,",
     "what is left to do, what is on the todo list.",
-    "A simple question, or a small fix or edit, is handled directly, without `talk`.",
+    "A simple question, or a small fix or edit, is handled directly, without `talk`. A fault that came back, finding why",
+    "something fails, or comparing ways to fix it goes to `talk`, however small.",
     END,
 ))
 
