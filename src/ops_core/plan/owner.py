@@ -31,6 +31,21 @@ def plan_location(config):
     return plan.get("file") or plan.get("source" if plan_owner(config) else "view") or None
 
 
+def outside_note(ctx):
+    """What to tell the user when the plan file is outside the workspace, else None. An agent that was given only the
+    workspace folder cannot read or write it."""
+    chosen = plan_location(ctx.config)
+    if not chosen:
+        return None
+    path = Path(os.path.abspath(Path(ctx.root) / Path(chosen).expanduser()))
+    try:
+        path.resolve().relative_to(Path(ctx.root).resolve())
+        return None
+    except ValueError:
+        return ("the plan file is outside the workspace: add the folder %s to the agent's folders "
+                "(Claude Code: /add-dir, or the app's add-folder button)" % path.parent)
+
+
 def same_claim(current, written):
     """The entry is still the one an approval wrote; the user's `plan.file` may have been set or changed since."""
     def rest(value):

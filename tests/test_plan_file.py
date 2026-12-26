@@ -27,6 +27,8 @@ class PlanFileTest(PluginCase):
         self.assertEqual((shown["owner"], shown["core_may_write"]), ("check", False))
         self.assertEqual(os.path.realpath(shown["source"]), os.path.realpath(str(outside)))
         self.assertFalse(outside.exists())                      # Core does not write an owned file
+        self.assertIn("add the folder", shown["note"])          # an agent given only the workspace cannot reach it
+        self.assertIn("add the folder", self.ok("status")["plan"]["note"])
         self.ok("plugin", "remove", "check")
         self.assertEqual(self.stored()["plan"], {"file": "../shared-todo.md"})
 
@@ -35,6 +37,7 @@ class PlanFileTest(PluginCase):
         self.add(folder, "--approve-plan")
         self.choose("board/todo.md")
         self.assertEqual(os.path.realpath(self.ok("plan", "show")["source"]), os.path.realpath(str(self.root / "board/todo.md")))
+        self.assertNotIn("note", self.ok("plan", "show"))
         self.ok("plugin", "remove", "check")
         self.assertEqual(self.stored()["plan"], {"file": "board/todo.md"})
 

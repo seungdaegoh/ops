@@ -15,7 +15,7 @@ from ops_core.ledger import gate as gate_mod
 from ops_core.ledger import ledger as led
 from ops_core.ledger import usage as usage_mod
 from ops_core.ledger import user_time
-from ops_core.plan.owner import plan_location, plan_owner
+from ops_core.plan.owner import outside_note, plan_location, plan_owner
 from ops_core.plugin.store import PluginStore
 from ops_core.supervisor import commands as talk_commands
 from ops_core.supervisor import status as status_mod
@@ -169,6 +169,8 @@ def _checkup(ctx, registry):
     owner = plan_owner(ctx.config)
     plan_file = ctx.root / (plan_location(ctx.config) or "todo.md")
     print("plan file:  %s   owner: %s%s" % (plan_file, owner or "core", "" if plan_file.is_file() else "   (not found)"))
+    if outside_note(ctx):
+        print("note:       %s" % outside_note(ctx))
     for stack in StackStore(ctx).list():
         print("stack:      %-24s %s%s  skills %d  %s" % (stack["name"], stack["status"], "" if stack["enabled"] else " (turned off)",
                                                          len(stack["skills"]), stack["source"]))
