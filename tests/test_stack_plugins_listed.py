@@ -2,8 +2,8 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
-from ops_core.core.context import Context
 from ops_core.ext.stacks import inspect_stack
 
 
@@ -16,5 +16,5 @@ class StackPluginsListedTest(unittest.TestCase):
                 (stack / folder).mkdir(parents=True)
             for folder in ("adapter", "deep/er", ".hidden"):
                 (stack / folder / "plugin.json").write_text("{}", encoding="utf-8")
-            found = inspect_stack(Context(root), "stack")["plugins"]
+            found = inspect_stack(SimpleNamespace(root=root), "stack")["plugins"]
             self.assertEqual(found, [str(stack / "adapter")])
