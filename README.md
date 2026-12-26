@@ -361,6 +361,13 @@ For another tool or script, write one line per finished turn to the inbox:
 `tool`, `id` and `end` are required. Without `tokens`, give `chars` (all characters) and `wide_chars`. Do not write turns that
 Claude Code or Codex already record.
 
+## Commands for chosen skills
+
+`setup` makes one command, `talk`. To type an attached skill as its own command, ask for it, or run
+`ops skill command add think-tasks run-tasks` (`list`, `remove`). The command goes through `talk` and only fixes the skill.
+A file of yours with the same name is kept, and detaching the stack removes only the commands made this way.
+
+
 ## Ask Ops to add expertise
 
 In `talk`, describe the expertise you want to reuse. For example, “Create an extension that finds and fixes table errors in my weekly reports.”
