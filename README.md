@@ -412,6 +412,14 @@ folder again changes nothing, except an approval you give then for something sti
 matches the digest you approved. A `stack.json` with `roles` or `plan_source` is refused: those belong to a plugin. A plan
 entry that an earlier version gave to a stack is given back by `stack detach`.
 
+## Changes that wait for an answer
+
+Skills and documents of an attached stack are picked up on their own, and a followed plug-in update applies on its own.
+The rest is noticed and asked about: a changed `stack.json` (applied with `stack sync`), changed stack code that was
+approved before, and a plug-in that is `broken`. `step begin`, `status` (`attention`) and `checkup` (`ask user:`) list
+them; `talk` asks the user before going on and runs the command on a yes. A stack attached by an earlier version starts
+being watched after one `stack sync`.
+
 ## Plug-ins
 
 List importable modules in `"extensions"`. A module exposes `register(registry)` and may declare `API_VERSION`.

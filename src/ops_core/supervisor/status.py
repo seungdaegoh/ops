@@ -7,6 +7,7 @@ different from measured zero usage.
 import json
 from datetime import datetime
 
+from ops_core.ext import attention
 from ops_core.ext.stacks import StackStore
 from ops_core.ledger import ai_time, ledger as led, user_time
 from ops_core.plan import PlanStore, project
@@ -142,5 +143,6 @@ def build(ctx, registry):
         "collection": _collection(ctx, registry),
         "sections": sections,
         "knowledge": list(registry.knowledge_dirs),
+        "attention": attention.find(ctx),
         "warnings": warnings,
     }

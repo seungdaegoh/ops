@@ -12,6 +12,7 @@ import json
 import sys
 from datetime import datetime
 
+from ops_core.ext import attention
 from ops_core.ledger import user_time
 from ops_core.plan import PlanStore, project, sync_view
 from ops_core.plan.order import waiting_reasons
@@ -157,6 +158,9 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         out["messages"].append("%s; show the user" % reason)
     if work_id is None:
         out["messages"].append("work not recorded: the entrypoint %r is excluded by policy" % step)
+    waiting = attention.find(ctx)
+    if waiting:         # a change that needs the user's yes: ask before going on
+        out["attention"] = waiting
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
 
