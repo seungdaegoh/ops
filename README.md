@@ -364,6 +364,10 @@ Claude Code or Codex already record.
 
 ## Commands for chosen skills
 
+`setup` also writes a short section in `AGENTS.md` and `CLAUDE.md` so that a work request starts `talk` without typing it.
+Only the part between the two `ops: talk` marks is updated; a file of yours without it is changed only with
+`setup --add-instructions`.
+
 `setup` makes one command, `talk`. To type an attached skill as its own command, ask for it, or run
 `ops skill command add think-tasks run-tasks` (`list`, `remove`). The command goes through `talk` and only fixes the skill.
 A file of yours with the same name is kept, and detaching the stack removes only the commands made this way.

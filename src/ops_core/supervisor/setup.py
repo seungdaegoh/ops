@@ -10,6 +10,7 @@ from ops_core.ledger import user_time
 from ops_core.plan.owner import plan_owner
 from ops_core.plan.store import PlanStore
 from ops_core.plan.view import _MARKER, sync_view
+from ops_core.supervisor import instructions
 from ops_core.supervisor.workspace import initialize_workspace
 
 
@@ -27,7 +28,7 @@ class SetupConflict(ValueError):
     pass
 
 
-def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=None):
+def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=None, add_instructions=False):
     """Initialize a workspace without replacing any existing user files.
 
     A pre-existing unowned ``ops/`` is treated as user data. The caller may
@@ -150,6 +151,7 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
     view_result = sync_view(ctx, PlanStore(ctx).list(), path=effective_view)
     skill_tools = [] if tools == "none" else tools
     skills = initialize_workspace(ctx, skill_tools)
+    notes = instructions.install(root, add_instructions) if skill_tools else {"written": [], "waiting": [], "unreadable": []}
     return {
         "root": str(root),
         "state_dir": str(state_root),
@@ -159,6 +161,7 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
         "todo_conflict": view_result["conflict"],
         "plan_owner": owner,
         "skills": skills,
+        "instructions": notes,
     }
 
 
