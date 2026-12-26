@@ -19,7 +19,7 @@ from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor import completion, means as means_files, rounds
 from ops_core.supervisor.service import begin_step, finish_step
-from ops_core.supervisor.skills import check_methods, delivered, internal_skill_path, with_methods
+from ops_core.supervisor.skills import check_methods, delivered, internal_skill_names, internal_skill_path, with_methods
 from ops_core.work import record, trace
 
 
@@ -146,7 +146,8 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
     only = "diagnose" if kind == "attended" and diagnose is not None else None
     try:
         plugins = delivered(registry, about_step, only)
-        answers = [] if only else rounds.run_begin(ctx, registry, _begin_request(ctx, store, step, work_id, tasks, out))
+        answers = [] if only else rounds.run_begin(ctx, registry, _begin_request(ctx, store, step, work_id, tasks, out),
+                                                      trace.caller(store, work_id, ctx.now))
     except (OSError, ValueError) as exc:
         if kind == "attended" and only is None and rounds.broken_reasons(registry, step):      # talking is how it gets settled
             plugins, answers = [], []
@@ -167,7 +168,8 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
                   for plugin in plugins for skill in plugin["skills"]]
         if "next" in out:
             procedure = out["next"]["procedure"]
-            handed.append(trace.row("core", procedure, internal_skill_path(procedure), round_no=out.get("round")))
+            if procedure in internal_skill_names():
+                handed.append(trace.row("core", procedure, internal_skill_path(procedure), round_no=out.get("round")))
         if entry and entry["kind"] == "entry":
             handed.append(trace.row("stack", entry["skill"]["name"], entry["skill"]["path"], origin=entry["plugin"]))
         for item in handed:
