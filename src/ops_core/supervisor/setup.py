@@ -108,10 +108,14 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
         if not effective_view.is_absolute():
             effective_view = root / effective_view
         effective_view = effective_view.resolve()
+    chosen_file = (ctx.config.get("plan") or {}).get("file")
+    if effective_view is None and chosen_file:
+        effective_view = (root / Path(chosen_file).expanduser()).resolve()
     if effective_view is None:
         effective_view = root / "todo.md"
     owner = plan_owner(ctx.config)
-    if not owner and effective_view.exists():
+    own_file = chosen_file and effective_view == (root / Path(chosen_file).expanduser()).resolve()
+    if not owner and not own_file and effective_view.exists():
         existing_view = effective_view.read_text(encoding="utf-8", errors="replace")
         if _MARKER not in existing_view:
             raise SetupConflict(

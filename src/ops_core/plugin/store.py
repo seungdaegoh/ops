@@ -359,8 +359,9 @@ class PluginStore:
                 raise KeyError("unknown plugin: %s" % name)
             written = entry.get("plan_written")
             if written is not None:
-                if plan_owner_mod.read_plan(self.ctx.root) == written:
-                    plan_owner_mod.write_plan(self.ctx.root, entry.get("plan_previous"))
+                current = plan_owner_mod.read_plan(self.ctx.root)
+                if plan_owner_mod.same_claim(current, written):
+                    plan_owner_mod.write_plan(self.ctx.root, plan_owner_mod.restored(entry.get("plan_previous"), current))
                 elif not keep_plan:
                     raise plan_owner_mod.PlanConflict("the plan entry changed after it was approved; remove with --keep-plan to leave it")
             data["plugins"] = [item for item in data["plugins"] if item["name"] != name]

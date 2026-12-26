@@ -15,7 +15,7 @@ from ops_core.plugin.store import PluginStore, Refused, inspect_plugin
 from ops_core.plan import PlanStore
 from ops_core.plan.order import readiness
 from ops_core.plan.views import ViewStore
-from ops_core.plan.owner import PlanConflict, plan_owner, read_plan
+from ops_core.plan.owner import outside_note, plan_location, PlanConflict, plan_owner, read_plan
 from ops_core.supervisor import rounds, steps
 from ops_core.supervisor.service import save_plan_item
 from ops_core.work.record import RecordError
@@ -287,18 +287,23 @@ def _plan(ctx, args, registry=None):
     owner = plan_owner(ctx.config)
     if args.plan_cmd == "show":
         if owner:
-            _print({"owner": owner, "source": str(ctx.root / (ctx.config["plan"].get("source") or "")), "core_may_write": False})
+            shown = {"owner": owner, "source": str(ctx.root / (plan_location(ctx.config) or "")), "core_may_write": False}
+            if outside_note(ctx):
+                shown["note"] = outside_note(ctx)
+            _print(shown)
         else:
             shown = {"owner": "core", "core_may_write": True, "items": PlanStore(ctx).list()}
             # A person edited the generated view: the edit was kept aside. Say so until it has been taken into the plan.
             edited = sorted(str(path) for path in (ctx.state_dir / "plan").glob("todo.edited*.md"))
             if edited:
                 shown["edited_views"] = edited
+            if outside_note(ctx):
+                shown["note"] = outside_note(ctx)
             _print(shown)
         return 0
     if args.plan_cmd == "next":
         if owner:
-            _print({"owner": owner, "source": str(ctx.root / (ctx.config["plan"].get("source") or "")), "core_may_write": False,
+            _print({"owner": owner, "source": str(ctx.root / (plan_location(ctx.config) or "")), "core_may_write": False,
                     "note": "read that file by the owning stack's rules to choose what runs next"})
         else:
             _print(dict(owner="core", **readiness(PlanStore(ctx).list())))

@@ -72,7 +72,7 @@ def sync_view(ctx, items, path=None):
     owner = plan_owner(ctx.config)
     if owner or ("view" in plan and plan["view"] is None):
         return {"path": None, "written": False, "conflict": False, "backup": None, "owner": owner}
-    configured = plan.get("view")
+    configured = plan.get("view") or plan.get("file")
     path = path or (Path(configured).expanduser() if configured else ctx.root / DEFAULT_VIEW)
     if not path.is_absolute():
         path = ctx.root / path

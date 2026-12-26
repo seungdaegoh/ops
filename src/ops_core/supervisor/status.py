@@ -12,7 +12,7 @@ from ops_core.ledger import ai_time, ledger as led, user_time
 from ops_core.plan import PlanStore, project
 from ops_core.plan.views import ViewStore
 from ops_core.plugin.store import PluginStore
-from ops_core.plan.owner import plan_owner
+from ops_core.plan.owner import outside_note, plan_location, plan_owner
 from ops_core.supervisor.steps import open_items_warning
 from ops_core.work import record
 
@@ -66,7 +66,8 @@ def _plan(ctx):
     owner = plan_owner(ctx.config)
     views = len(ViewStore(ctx).list())
     if owner:
-        return {"owner": owner, "source": str(ctx.root / ((ctx.config.get("plan") or {}).get("source") or "")), "views": views}
+        found = {"owner": owner, "source": str(ctx.root / (plan_location(ctx.config) or "")), "views": views}
+        return dict(found, note=outside_note(ctx)) if outside_note(ctx) else found
     items = PlanStore(ctx).list()
     by_status = {}
     for item in items:
@@ -75,6 +76,8 @@ def _plan(ctx):
     out = {"owner": "core", "items": len(items), "by_status": by_status, "open_questions": sum(len(i.get("open_questions") or []) for i in items), "views": views}
     if edited:
         out["edited_views"] = edited
+    if outside_note(ctx):
+        out["note"] = outside_note(ctx)
     return out
 
 

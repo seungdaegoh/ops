@@ -544,8 +544,9 @@ class StackStore:
                 raise KeyError("unknown stack: %s" % name)
             written = stack.get("plan_written")
             if written is not None:
-                if plan_owner_mod.read_plan(self.ctx.root) == written:
-                    plan_owner_mod.write_plan(self.ctx.root, stack.get("plan_previous"))
+                current = plan_owner_mod.read_plan(self.ctx.root)
+                if plan_owner_mod.same_claim(current, written):
+                    plan_owner_mod.write_plan(self.ctx.root, plan_owner_mod.restored(stack.get("plan_previous"), current))
                 elif not keep_plan:
                     raise plan_owner_mod.PlanConflict("the plan entry changed after attach; detach with --keep-plan to leave it as it is")
             data["stacks"] = [item for item in data["stacks"] if item["name"] != name]
