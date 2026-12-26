@@ -334,6 +334,12 @@ charged by another step is not charged twice, a step that was never ended counts
 watched file made outside the steps costs the conversation that ended with it (never below `external_change_minutes`).
 Without a log for the project the wall-clock rules stay.
 
+## Commands for chosen skills
+
+`setup` makes one command, `talk`. To type an attached skill as its own command, ask for it, or run
+`ops skill command add think-tasks run-tasks` (`list`, `remove`). The command goes through `talk` and only fixes the skill.
+A file of yours with the same name is kept, and detaching the stack removes only the commands made this way.
+
 ## Ask Ops to add expertise
 
 In `talk`, describe the expertise you want to reuse. For example, “Create an extension that finds and fixes table errors in my weekly reports.”
