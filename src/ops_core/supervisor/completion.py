@@ -10,6 +10,7 @@ from ops_core.core.files import iter_files
 from ops_core.ledger import user_time
 from ops_core.ext.roles import applies
 from ops_core.supervisor import role_gate, rounds
+from ops_core.work import trace
 from ops_core.work.record import RecordError
 
 
@@ -70,6 +71,9 @@ def refusal(ctx, registry, store, work_id):
         return str(exc)
     if skipped:
         return role_gate.ask(skipped)
+    if trace.missing(store, work_id):
+        return ("%s has no record of the instructions it followed: read the skill it works by with `skill show <name> --work %s`, "
+                "then end it again" % (work_id, work_id))
     if not needs_pass(ctx, registry, store, state):
         return None
     step = state["entrypoint"]

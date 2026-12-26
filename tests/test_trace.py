@@ -44,5 +44,25 @@ class TraceTest(PluginCase):
         self.assertGreater(len({r["name"] for r in shown["instructions"]}), 1)
 
 
+    def test_a_plugin_hook_is_recorded_and_the_work_stays_finished(self):
+        folder = make_plugin(self.root / "hook-kit", "hook-kit", steps=("work",), module=(
+            "def done(event, ctx, payload):\n    pass\n"
+            "def register(registry):\n    registry.on('work.finished', done)\n"))
+        self.add(folder)
+        work = self.ok("step", "begin", "work")["work_id"]
+        self.cli("step", "end", "work", "--outcome", "failed", "--note", "x")
+        shown = self.ok("trace", "show", work)["works"][0]
+        self.assertIn(("hook-kit", "work.finished", "ok"), [(c["plugin"], c["point"], c["state"]) for c in shown["calls"]])
+        self.assertEqual(shown["status"], "failed")
+
+    def test_a_marked_work_without_a_record_is_not_completed(self):
+        work = self.ok("step", "begin", "work")["work_id"]
+        log = next(self.root.rglob(work + "/events.jsonl"))
+        kept = [line for line in log.read_text(encoding="utf-8").splitlines() if "instructions handed over" not in line]
+        log.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        done = self.cli("step", "end", "work")
+        self.assertIn("no record of the instructions", done.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

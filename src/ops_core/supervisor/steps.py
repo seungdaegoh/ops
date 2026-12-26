@@ -174,6 +174,8 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
             handed.append(trace.row("stack", entry["skill"]["name"], entry["skill"]["path"], origin=entry["plugin"]))
         for item in handed:
             trace.add(store, work_id, ctx.now, item)
+        if kind == "autonomous" and not out.get("reused"):
+            trace.require(store, work_id, ctx.now)
     for reason in rounds.broken_reasons(registry, step):
         out["messages"].append("%s; show the user" % reason)
     if work_id is None:

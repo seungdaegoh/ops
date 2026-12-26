@@ -25,6 +25,7 @@ class Registry:
         self.hooks = {}            # event -> [callable]
         self.task_phases = []      # (name, callable (ctx, task id) -> (project, phase) | None)
         self.start_checks = []     # (name, callable (ctx, task id) -> why not | None)
+        self.hook_owners = {}      # hook of a plugin -> its name
         self.phase_checks = []     # (name, callable (ctx, project, from, to) -> why not | None)
         self.plan_checks = []      # callables (ctx, item, prior) -> None; raising refuses the plan save (see check_plan_item)
         self.stage_handlers = {point: [] for point in STAGE_POINTS}   # point -> [{name, handler}] (see add_stage_handler)
@@ -120,6 +121,8 @@ class Registry:
 
     def on(self, event, callback):
         self.hooks.setdefault(event, []).append(callback)
+        if self.registering:
+            self.hook_owners[callback] = self.registering
 
     def add_task_phase(self, resolver):
         """`resolver(ctx, task_id)` returns (project code, phase) for an item of the todo this plugin owns, or None."""
@@ -167,14 +170,25 @@ class Registry:
             except Exception as exc:  # noqa: BLE001
                 raise ValueError("plan check %s failed (%s: %s); the item was not saved" % (name, type(exc).__name__, exc)) from None
 
-    def emit(self, event, ctx, payload=None):
+    def emit(self, event, ctx, payload=None, note=None):
         """Call every hook of `event`. A failing hook is reported as a warning and never stops the caller.
         Returns how many hooks failed, so a caller whose step is *required* can decide to repeat it later."""
         failed = 0
         for callback in self.hooks.get(event, []):
+            owner, state = self.hook_owners.get(callback), "ok"
+            self._note(note, owner, event, "started")
             try:
                 callback(event, ctx, dict(payload or {}))
             except Exception as e:  # noqa: BLE001  plug-in code must not break accounting
-                failed += 1
+                failed, state = failed + 1, "failed"
                 self.warnings.append("hook %s failed on %s: %s: %s" % (getattr(callback, "__name__", callback), event, type(e).__name__, e))
+            self._note(note, owner, event, state)
         return failed
+
+    def _note(self, note, owner, event, state):
+        """Record a plugin's hook call. The work is over, so a record that cannot be written is a warning, not a stop."""
+        if note and owner:
+            try:
+                note(owner, event, state)
+            except OSError as exc:
+                self.warnings.append("the call of %s on %s was not recorded: %s" % (owner, event, exc))

@@ -472,13 +472,20 @@ def account(store, state, at):
         minutes = wait_minutes_of(state, cap) if cap else 0.0
         if minutes > 0:
             failed = store.registry.emit("work.accounted", ctx, {"work_id": state["work_id"], "entrypoint": state["entrypoint"],
-                                                                 "wait_minutes": minutes, "event_id": "wait:%s" % state["work_id"]})
+                                                                 "wait_minutes": minutes, "event_id": "wait:%s" % state["work_id"]},
+                                         note=_hook_note(store, state["work_id"], at))
             if failed:
                 raise AccountingIncomplete("%d hook(s) failed on work.accounted" % failed)
     store.append(state["work_id"], {"event_type": "accounted", "at": iso(at), "ai_hours": round(total, 5),
                                     "wait_minutes": minutes, "ledger_ids": ids},
                  guard=lambda st: not _is_accounted(store, state["work_id"]))
     return round(total, 5), minutes
+
+
+def _hook_note(store, work_id, at):
+    from ops_core.work import trace      # here, because trace reads this module
+
+    return trace.caller(store, work_id, at)
 
 
 def account_safely(store, work_id, at):
@@ -540,7 +547,8 @@ def cmd_finish(store, args, at):
             write_report_hours(report, store.ctx.root, hours_line, hours)
     print("finished %s (%s)" % (args.work_id, args.outcome))
     store.registry.emit("work.finished", store.ctx.with_now(at), {"work_id": args.work_id, "outcome": args.outcome,
-                                                                 "elapsed_hours": hours, "report_paths": list(args.report or [])})
+                                                                 "elapsed_hours": hours, "report_paths": list(args.report or [])},
+                        note=_hook_note(store, args.work_id, at))
     code = account_safely(store, args.work_id, at)
     try:  # tokens and the time of turns outside any work come from the usage sources
         usage_mod.sync(store.ctx.with_now(at), store.registry)
