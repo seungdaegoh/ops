@@ -4,6 +4,7 @@ Exit codes: 0 done, 1 refused (an approval does not match, or a conflict the use
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from ops_core.supervisor import rounds, steps
 from ops_core.supervisor.service import save_plan_item
 from ops_core.work.record import RecordError
 from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill
+from ops_core.supervisor import tool_commands
 
 
 def add_arguments(top):
@@ -64,6 +66,10 @@ def add_arguments(top):
     skill = top.add_parser("skill", help="skills of the attached stacks").add_subparsers(dest="skill_cmd", required=True)
     skill.add_parser("list")
     skill.add_parser("show").add_argument("name")
+    command = skill.add_parser("command", help="commands the user types for chosen attached skills; only when the user asks").add_subparsers(dest="command_cmd", required=True)
+    command.add_parser("list")
+    command.add_parser("add").add_argument("names", nargs="+")
+    command.add_parser("remove").add_argument("names", nargs="*", help="none: every command made this way")
     p = skill.add_parser("internal", help="Core's own procedures: the list, or the text of one (never a tool skill)")
     p.add_argument("name", nargs="?")
 
@@ -196,8 +202,12 @@ def _stack(ctx, registry, args):
         store.approve_code(args.name, args.sha)
         _print({"name": args.name, "code": store.code_block_reason(store.get(args.name)) or "enabled"})
         return 0
+    source = next((item["source"] for item in store.list() if item["name"] == args.name), None)
     kept = store.detach(args.name, keep_plan=args.keep_plan)
-    _print({"detached": args.name, "plan": read_plan(ctx.root), "kept_declaration": kept})
+    removed = []
+    if source:
+        removed = tool_commands.remove(ctx, below=source if os.path.isabs(source) else ctx.root / source)
+    _print({"detached": args.name, "plan": read_plan(ctx.root), "kept_declaration": kept, "removed_commands": removed})
     return 0
 
 
@@ -233,7 +243,17 @@ def _plugin(ctx, args):
 def _skill(ctx, registry, args):
     if args.skill_cmd == "internal":
         return _internal_skill(args)
+    if args.skill_cmd == "command" and args.command_cmd != "add":
+        if args.command_cmd == "list":
+            _print({"commands": tool_commands.listed(ctx)})
+        else:
+            _print({"removed": tool_commands.remove(ctx, args.names or None)})
+        return 0
     skills = list_attached_skills(registry)
+    if args.skill_cmd == "command":
+        installed, conflicts = tool_commands.add(ctx, skills, args.names)
+        _print({"installed": installed, "kept_user_files": conflicts})
+        return 0
     libraries = {item["name"]: item["source"] for item in registry.stacks}
     for item in skills:
         item["stack"] = next((name for name, source in libraries.items()
