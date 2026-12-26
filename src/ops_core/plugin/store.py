@@ -27,12 +27,12 @@ from ops_core.ext import roles
 from ops_core.ext.api import API_VERSION
 from ops_core.ext.registry import STAGE_POINTS, Registry
 from ops_core.ext.stacks import StackStore, _name, _skill_name, _version_key
-from ops_core.plugin import skill_check, updates
+from ops_core.plugin import settings as plugin_settings, skill_check, updates
 from ops_core.plan import owner as plan_owner_mod
 
 DECLARATION = "plugin.json"
 _KEYS = {"name", "version", "api_version", "module", "code", "skills", "steps", "points", "plan_source", "requires", "skill_format",
-         "entries", "commands"}
+         "entries", "commands", "settings"}
 _WORD_KEYS = {"words", "step", "skill", "modes"}
 
 
@@ -163,6 +163,8 @@ def inspect_plugin(ctx, source):
     bad = [name for name in commands if name == "talk" or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name)]
     if bad:
         raise ValueError("these cannot be commands: %s" % ", ".join(bad))
+    defaults = data.get("settings", {})
+    plugin_settings.check(defaults)
     plan_source = data.get("plan_source")
     if plan_source is not None:
         chosen = Path(str(plan_source))
@@ -184,7 +186,7 @@ def inspect_plugin(ctx, source):
         digest.update(relative.encode("utf-8") + b"\0" + file.read_bytes() + b"\0")
     return {"name": _name(data.get("name") or source.name), "version": data.get("version"), "source": str(source),
             "module": module and {"name": module["name"], "path": module["path"]}, "skills": skills, "steps": steps, "points": points,
-            "plan_source": plan_source, "entries": entries, "commands": commands, "files": sorted(item.relative_to(source).as_posix() for item in found),
+            "plan_source": plan_source, "entries": entries, "commands": commands, "settings": defaults, "files": sorted(item.relative_to(source).as_posix() for item in found),
             "sha256": digest.hexdigest(), "warnings": problems}
 
 
@@ -196,7 +198,7 @@ def _hashes(summary):
 def _wider(entry, summary):
     """What a new version would take part in beyond what the user approved."""
     now = {"steps": summary["steps"], "points": summary["points"], "roles": sorted(summary["skills"]),
-           "commands": summary["commands"], "words": _taken(summary)}
+           "commands": summary["commands"], "words": _taken(summary), "settings": sorted(plugin_settings.check(summary["settings"]))}
     before = dict(entry, words=_taken(entry))
     return ["%s %s" % (key, ", ".join(added)) for key, values in now.items()
             for added in [sorted(set(values) - set(before.get(key) or []))] if added]
@@ -321,6 +323,7 @@ class PluginStore:
                         {"at": self.ctx.now.isoformat(), "from": entry["follow"]["commit"], "to": commit, "sha256": summary["sha256"]}]
                     row.update(sha256=summary["sha256"], version=summary["version"], files=_hashes(summary),
                                entries=summary["entries"], commands=summary["commands"],
+                               settings=sorted(plugin_settings.check(summary["settings"])),
                                follow=dict(entry["follow"], commit=commit))
                     self._write(data)
 
@@ -334,7 +337,7 @@ class PluginStore:
     def folders(self):
         return [self._resolved(entry["source"]) for entry in self.read()["plugins"]]
 
-    def add(self, source, approve, approve_plan=False, follow=None):
+    def add(self, source, approve, approve_plan=False, follow=None, use_settings=()):
         """`follow`: True = also approve the updates of its Git branch, False = no longer, None = as before."""
         try:
             summary = inspect_plugin(self.ctx, source)
@@ -363,6 +366,7 @@ class PluginStore:
             entry = {"name": name, "version": summary["version"], "source": self._stored(summary["source"]), "sha256": summary["sha256"],
                      "steps": summary["steps"], "points": summary["points"], "roles": sorted(summary["skills"]),
                      "entries": summary["entries"], "commands": summary["commands"],
+                     "settings": sorted(plugin_settings.check(summary["settings"])),
                      "files": _hashes(summary), "added_at": self.ctx.now.isoformat()}
             earlier = (prior or {}).get("follow")
             if follow or (follow is None and earlier):
@@ -374,7 +378,7 @@ class PluginStore:
                     entry["follow"] = earlier       # a local edit was approved; the next published update still counts
                 if prior and prior.get("updates"):
                     entry["updates"] = prior["updates"]
-            for key in ("plan_previous", "plan_written", "removed_commands"):
+            for key in ("plan_previous", "plan_written", "removed_commands", "settings_written"):
                 if prior and key in prior:
                     entry[key] = prior[key]
             claim = None
@@ -385,6 +389,12 @@ class PluginStore:
                 if "plan_written" not in entry:
                     entry["plan_previous"] = previous
                 entry["plan_written"] = claim = value
+            flat = plugin_settings.check(summary["settings"])
+            unknown = sorted(set(use_settings) - set(flat))
+            if unknown:
+                raise Refused("the plugin brings no setting %s" % ", ".join(unknown))
+            if flat and not (Path(self.ctx.root) / "ops.json").is_file():
+                raise Refused("ops.json not found; run setup first")
             data["plugins"] = others + [entry]
             self._write(data)
             if claim:
@@ -394,9 +404,13 @@ class PluginStore:
                     data["plugins"] = others + ([prior] if prior else [])
                     self._write(data)
                     raise
+            written = plugin_settings.apply(self.ctx.root, flat, use_settings)
+            if written:
+                entry["settings_written"] = dict(entry.get("settings_written") or {}, **written)
+                self._write(data)
         return entry
 
-    def remove(self, name, keep_plan=False):
+    def remove(self, name, keep_plan=False, remove_settings=False):
         with self._locked() as data:
             entry = next((item for item in data["plugins"] if item["name"] == name), None)
             if entry is None:
@@ -410,6 +424,10 @@ class PluginStore:
                     raise plan_owner_mod.PlanConflict("the plan entry changed after it was approved; remove with --keep-plan to leave it")
             data["plugins"] = [item for item in data["plugins"] if item["name"] != name]
             self._write(data)
+            left = plugin_settings.leftovers(self.ctx.root, entry.get("settings_written"))
+            if remove_settings:
+                plugin_settings.remove(self.ctx.root, list(left))
+        return {"removed_settings" if remove_settings else "settings_left": left}
 
     def restore(self, registry):
         """Put the plugins into the registry of a new process. A broken one is recorded as such: Core fails closed for its steps."""
