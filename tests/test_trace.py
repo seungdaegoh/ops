@@ -4,6 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
+from tests.helpers import make_plugin
 from tests.test_plugins import PluginCase
 
 
@@ -29,6 +30,18 @@ class TraceTest(PluginCase):
         self.assertNotIn("SECRET-BODY", self.cli("trace", "show", "--task", "a").stdout)
         self.assertEqual(self.ok("trace", "show", "--task", "a")["works"][0]["work_id"], work)
         self.assertNotEqual(self.cli("skill", "show", "report", "--work", "W-none").returncode, 0)
+
+
+    def test_plugin_checks_are_recorded_also_when_they_fail(self):
+        folder = make_plugin(self.root / "check-kit", "check-kit", steps=("work",), points=["verify"], module=(
+            "def check(ctx, request):\n    raise RuntimeError('boom')\n"
+            "def register(registry):\n    registry.add_stage_handler('verify', check)\n"))
+        self.add(folder)
+        work = self.ok("step", "begin", "work")["work_id"]
+        self.cli("step", "verify", "work", "--criteria", "met")
+        shown = self.ok("trace", "show", work)["works"][0]
+        self.assertEqual([(c["plugin"], c["point"], c["state"]) for c in shown["calls"]], [("check-kit", "verify", "failed")])
+        self.assertGreater(len({r["name"] for r in shown["instructions"]}), 1)
 
 
 if __name__ == "__main__":

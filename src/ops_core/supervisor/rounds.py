@@ -23,8 +23,8 @@ from ops_core.plan import PlanStore, project
 from ops_core.plan.owner import plan_owner
 from ops_core.supervisor import means as means_files
 from ops_core.plugin.store import PluginStore
-from ops_core.supervisor.skills import broken_reasons, check_methods, methods, with_methods
-from ops_core.work import record
+from ops_core.supervisor.skills import broken_reasons, check_methods, methods, with_methods, internal_skill_names, internal_skill_path
+from ops_core.work import record, trace
 
 CRITERIA = ("met", "unmet")
 CAUSES = ("clear", "unknown")
@@ -235,18 +235,21 @@ def _result_hash(ctx, result):
     return sha256_of(path) if path and path.is_file() else None
 
 
-def run_begin(ctx, registry, request):
+def run_begin(ctx, registry, request, note=lambda *_: None):
     """[{plugin, message, instructions}] from the `begin` handlers of this step. ValueError when one does not do its part:
     the step must then not start."""
     limit, found = timeout_of(ctx), []
     for row in _for_step(registry, "begin", request["step"]):
+        note(row["name"], "begin", "started")
         try:
             answer = _call(limit, row["handler"], ctx, dict(request))
             if answer is not None and not (isinstance(answer, dict) and all(
                     isinstance(answer.get(key, ""), str) for key in ("message", "instructions"))):
                 raise ValueError("the answer must be an object with message and instructions as text")
         except Exception as exc:  # noqa: BLE001
+            note(row["name"], "begin", "timeout" if isinstance(exc, CheckTimeout) else "failed")
             raise ValueError("the begin check of plugin %s failed: %s: %s" % (row["name"], type(exc).__name__, exc)) from None
+        note(row["name"], "begin", "ok")
         found.append(dict({key: answer[key] for key in ("message", "instructions") if answer and answer.get(key)}, plugin=row["name"]))
     return found
 
@@ -257,20 +260,24 @@ def budget_exhausted(ctx, registry):
     return any(item.startswith(("tokens", "hours")) for item in result.get("blocked_by", []))
 
 
-def run_checks(ctx, registry, request, last):
+def run_checks(ctx, registry, request, last, note=lambda *_: None):
     """Every extension check, also after one that failed, so that all fixes are known at once. An error is a fail: a check that
     fails open is no check. `last` is the previous verify event: asking the agent again without a new result file is a fail,
     otherwise a round that is not counted could repeat for ever."""
     waiting = {row["plugin"]: row for row in (last or {}).get("plugins", []) if row["status"] == "need_agent"}
     limit, results = timeout_of(ctx), []
     for row in _for_step(registry, "verify", request["step"]):
-        name = row["name"]
+        name, state = row["name"], "ok"
+        note(name, "verify", "started")
         try:
             result = _checked(_call(limit, row["handler"], ctx, dict(request)))
         except CheckTimeout as exc:
             result = {"status": "fail", "message": "the check %s" % exc, "timed_out": True}
+            state = "timeout"
         except Exception as exc:  # noqa: BLE001
+            state = "failed"
             result = {"status": "fail", "message": "the check stopped with an error: %s: %s" % (type(exc).__name__, exc)}
+        note(name, "verify", state)
         if result["status"] == "need_agent":
             result["result_sha256"] = _result_hash(ctx, result)
             before = waiting.get(name)
@@ -281,13 +288,17 @@ def run_checks(ctx, registry, request, last):
             for fix in _for_step(registry, "improve", request["step"]):
                 if fix["name"] != name:
                     continue
+                note(name, "improve", "started")
                 try:
                     text = _call(limit, fix["handler"], ctx, dict(request, point="improve"), dict(result))
                     if text is not None and not isinstance(text, str):
                         raise ValueError("the answer must be text")
                 except Exception as exc:  # noqa: BLE001
                     text = None
+                    note(name, "improve", "timeout" if isinstance(exc, CheckTimeout) else "failed")
                     result["message"] = "%s (no fix instructions: %s: %s)" % (result.get("message", ""), type(exc).__name__, exc)
+                else:
+                    note(name, "improve", "ok")
                 if text:
                     result["instructions"] = "\n".join(part for part in (result.get("instructions"), text) if part)
         results.append(dict(result, plugin=name))
@@ -392,7 +403,8 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
     request = {"api_version": 1, "point": "verify", "step": step, "work_id": work_id, "tasks": tasks, "target": str(target),
                "artifacts": files, "criteria": criteria, "round": round_no, "problem": problem,
                "previous": [{key: e.get(key) for key in ("round", "criteria", "verdict", "plugins")} for e in done]}
-    results = run_checks(ctx, registry, request, done[-1] if done else None)
+    calling = trace.caller(store, work_id, ctx.now)
+    results = run_checks(ctx, registry, request, done[-1] if done else None, calling)
     if any(row.pop("timed_out", False) for row in results):      # that thread may still print: keep it out of the answer
         sys.stdout = sys.stderr
     verdict = judge(criteria, results)
@@ -404,8 +416,11 @@ def verify(ctx, registry, step, criteria, cause=None, artifacts=(), work_id=None
     event = {"event_type": "verify", "at": record.iso(ctx.now), "round": round_no, "max_rounds": limit, "criteria": criteria, "cause": cause, "verdict": verdict,
              "next": following, "means": means_record, "means_changed": means_changed, "artifacts": files,
              "plugins": [dict(row, name=row["plugin"], sha256=versions[row["plugin"]]) for row in results]}
-    if store.append(work_id, event, guard=lambda st: st["status"] == "running" and st["event_count"] == len(events)) is None:
+    if store.append(work_id, event, guard=lambda st: st["status"] == "running" and st["event_count"] == len(events) + calling.written) is None:
         raise ValueError("%s changed while it was checked; run the check again" % work_id)
+    for procedure in [following["procedure"]] + list(following.get("then", [])):
+        if procedure in internal_skill_names():       # a stage with no document of its own hands nothing over
+            trace.add(store, work_id, ctx.now, trace.row("core", procedure, internal_skill_path(procedure), round_no=following.get("round")))
     messages = [note] if note else []
     if means_changed is False:
         messages.append("the means did not change since the last failed round: change how the result is made, not only the result")
