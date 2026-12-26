@@ -3,7 +3,7 @@
 A small, dependency-free core for tracking AI-assisted work: **work records**, a **weekly usage ledger**, and a
 **budget gate** that decides whether new work may start. Everything specific to a team or tool is a plug-in.
 
-> Status: `0.1.0.dev1`. The plug-in API is provisional until the first release.
+> Status: `0.1.0.dev2`. The plug-in API is provisional until the first release.
 
 ## Ideas
 

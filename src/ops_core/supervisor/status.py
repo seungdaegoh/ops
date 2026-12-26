@@ -139,7 +139,7 @@ def build(ctx, registry):
         "plan": _plan(ctx),
         "project": _project(ctx),
         "stacks": [{"name": s["name"], "status": s["status"], "enabled": s["enabled"], "skills": len(s["skills"])} for s in StackStore(ctx).list()],
-        "plugins": [{key: row.get(key) for key in ("name", "status", "reason", "steps")} for row in PluginStore(ctx).list()],
+        "plugins": [{key: row.get(key) for key in ("name", "status", "reason", "steps", "entries", "commands")} for row in PluginStore(ctx).list()],
         "collection": _collection(ctx, registry),
         "sections": sections,
         "knowledge": list(registry.knowledge_dirs),

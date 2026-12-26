@@ -52,6 +52,8 @@ class EntriesTest(EntriesCase):
             out = self.begin(said)
             self.assertEqual((out["step"], out["entry"]["kind"]), ("talk", "candidate"), said)
         self.assertNotIn("entry", self.begin("make me a report"))
+        self.assertIn("demo-think (demo-kit)", self.cli("checkup").stdout)
+        self.assertEqual(self.ok("status")["plugins"][0]["commands"], ["demo-think"])
         self.ok("plugin", "remove", "demo-kit")
         self.assertEqual(self.begin("think")["step"], "talk")
 

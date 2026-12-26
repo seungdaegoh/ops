@@ -126,7 +126,7 @@ def listed(ctx):
         for pointer in sorted((ctx.root / tool / "skills").glob("*/SKILL.md")):
             source = _source(pointer)
             if source is not None:
-                found.setdefault(pointer.parent.name, {"name": pointer.parent.name, "skill": str(source), "files": []})
+                found.setdefault(pointer.parent.name, {"name": pointer.parent.name, "skill": str(source), "files": [], "plugin": declarer(pointer)})
                 found[pointer.parent.name]["files"].append(str(pointer))
     return [found[name] for name in sorted(found)]
 
