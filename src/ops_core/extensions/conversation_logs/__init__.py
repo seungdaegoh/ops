@@ -128,6 +128,30 @@ def quiet_stretches(marks, start, end):
     return out
 
 
+# A tool call that reads a file: the file tool, or a shell command that prints it.
+_PRINTS = re.compile(r"\b(?:cat|sed|head|tail|less|more|nl|awk|type|Get-Content)\b")
+_SKILL_PATH = re.compile(r"[^\s\"'`|;<>()=]*SKILL\.md")
+
+
+def _commands(record):
+    """The texts of the reading tool calls of one record, of either log format."""
+    content = (record.get("message") or {}).get("content")
+    if record.get("type") == "assistant" and isinstance(content, list):
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            given = block.get("input") or {}
+            if block.get("name") == "Read":
+                yield str(given.get("file_path") or "")
+            elif _PRINTS.search(str(given.get("command") or "")):
+                yield str(given["command"])
+    payload = record.get("payload") or {}
+    if record.get("type") == "response_item" and str(payload.get("type", "")).endswith("call"):
+        text = " ".join(str(payload.get(key) or "") for key in ("arguments", "input", "action"))
+        if _PRINTS.search(text):
+            yield text
+
+
 def _inside(folder, cwd):
     try:
         Path(cwd).resolve().relative_to(Path(folder).resolve())
@@ -165,6 +189,28 @@ class ConversationLogs:
         began = [marks for marks in logs if any(
             named and -60 <= (at - start).total_seconds() <= 600 for at, named, _ in marks)]
         return quiet_stretches([mark for marks in (began or logs) for mark in marks], start, end)
+
+    def reads(self, ctx, work_id, start, end):
+        """The `SKILL.md` paths that tool calls read between start and end, in the conversations that name the work.
+        Only the paths leave the log."""
+        messages, threads = self._folders(ctx)
+        paths = list(messages.glob("*.jsonl")) if messages.is_dir() else []
+        if threads.is_dir():
+            paths += [p for p in threads.rglob("*.jsonl")
+                      if p.stat().st_mtime >= start.timestamp() and event_turns(p, ctx.root) is not None]
+        found = []
+        for path in paths:
+            if path.stat().st_mtime < start.timestamp() or not any(named for _, named, _ in _marks(path, work_id)):
+                continue
+            for record in _records(path):
+                try:
+                    if not start <= _at(record["timestamp"]) <= end:
+                        continue
+                except (ValueError, TypeError, AttributeError):
+                    continue
+                for text in _commands(record):
+                    found += _SKILL_PATH.findall(text)
+        return list(dict.fromkeys(found))
 
     def turns(self, ctx, low, high):
         """[(start, end)] overlapping [low, high], or None when this project has no conversation log."""

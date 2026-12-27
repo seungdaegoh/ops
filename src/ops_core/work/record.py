@@ -556,6 +556,11 @@ def cmd_finish(store, args, at):
         if refused:
             print("work: not finished. %s" % refused, file=sys.stderr)
             return EXIT_NOT_SAVED
+    try:  # what a conversation read by itself; it never stops the end of a work
+        from ops_core.work import trace
+        trace.add_direct(store, args.work_id, at, datetime.fromisoformat(state["started_at"]), at)
+    except (OSError, ValueError, KeyError) as exc:
+        print("work: skill files read directly were not checked (%s)" % exc, file=sys.stderr)
     event = {"event_type": "finish", "at": iso(at), "outcome": args.outcome, "note": args.note or "",
              "report_paths": list(args.report or [])}
     finished = store.append(args.work_id, event, guard=lambda st: st["status"] in OPEN_STATUSES)

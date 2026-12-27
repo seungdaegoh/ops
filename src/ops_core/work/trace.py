@@ -10,6 +10,7 @@ from ops_core.work import record
 NOTE = "instructions handed over"
 CALL = "plugin code called"
 REQUIRED = "a record of instructions is required"
+DIRECT = "skill file read without ops"
 
 
 def row(source, name, path, origin=None, round_no=None):
@@ -50,6 +51,31 @@ def calls(store, work_id):
     return found
 
 
+def add_direct(store, work_id, now, start, end):
+    """Record the skill files of the workspace that a conversation read by itself: no program handed them over. A log that
+    cannot be read finds nothing; a tool that keeps no log cannot be checked at all."""
+    root = Path(store.ctx.root).resolve()
+    handed = {Path(row["path"]).resolve() for row in rows(store, work_id) + direct(store, work_id)}
+    for source in store.registry.conversation_sources:
+        reads = getattr(source, "reads", None)
+        if not reads:
+            continue
+        for text in reads(store.ctx, work_id, start, end):
+            path = (root / text).resolve()
+            if path in handed or not path.is_file() or root not in path.parents:
+                continue
+            if {".claude", ".agents"} & set(path.relative_to(root).parts):     # the pointer files of the agent tools
+                continue
+            handed.add(path)
+            entry = {"name": path.parent.name, "path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                     "level": "not through ops"}
+            store.append(work_id, {"event_type": "checkpoint", "at": record.iso(now), "note": DIRECT, "direct": entry})
+
+
+def direct(store, work_id):
+    return [event["direct"] for event in store.read_events(work_id) if event.get("note") == DIRECT and event.get("direct")]
+
+
 def rows(store, work_id):
     return [event["trace"] for event in store.read_events(work_id) if event.get("note") == NOTE and event.get("trace")]
 
@@ -87,4 +113,5 @@ def show(store, work_id=None, task=None):
     else:
         states = sorted((s for s in store.all_states() if task in s["task_ids"]), key=lambda s: (s["started_at"], s["work_id"]))
     return [{"work_id": s["work_id"], "step": s["entrypoint"], "title": s.get("title") or "", "status": s["status"],
-             "instructions": rows(store, s["work_id"]), "calls": calls(store, s["work_id"]), "roles": roles(store, s["work_id"])} for s in states]
+             "instructions": rows(store, s["work_id"]), "calls": calls(store, s["work_id"]), "roles": roles(store, s["work_id"]),
+             "not_through_ops": direct(store, s["work_id"])} for s in states]

@@ -502,6 +502,10 @@ A plugin that owns the todo tells the phase of its items with `registry.add_task
 the Core procedure, plugin skills, the skill a declared word chose, and a stack skill read with `skill show <name> --work <id>`.
 It records what was handed over, not that it was followed.
 
+A `SKILL.md` of the workspace that a conversation read by itself, without one of these, is listed apart as `not_through_ops`
+when the work ends. It is found in the conversation logs of Claude and Codex (`conversation_logs` extension) that name the
+work, from reading tool calls only. A tool that keeps no such log cannot be checked, and nothing is blocked by it.
+
 ## Settings a plugin brings
 
 `plugin.json` may hold `settings`: a block of the plugin's own, `timezone`, `reset`, `run_start.auto_after_minutes` and
