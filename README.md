@@ -323,6 +323,9 @@ Core counts what passes through its commands. It does not watch the agent, so th
 - **An attended step that was never ended** — `step check` lists it, but the next start closes it with 0 minutes, so only
   the call minutes remain. With a conversation log it counts up to the last turn instead (below).
 
+The AI time of a work is the time from its start to its end without pauses. With a conversation log, stretches of 30 minutes
+or more with no record at all (the app was closed) are left out too, unless a finished background task ended them.
+
 A clock that is in a week before the ledger's week is refused (exit 2) and nothing is written.
 
 ## Person time from conversation logs

@@ -418,6 +418,30 @@ def ai_hours_by_week(state, config):
     return out
 
 
+def without_quiet(ctx, registry, state, at=None):
+    """The work with its running segments cut where a conversation source knows that nothing was running (the app was
+    closed). Without such a source, or when it fails, the segments stay as recorded (wall clock)."""
+    at = at or datetime.now().astimezone()
+    segments = [(datetime.fromisoformat(s["start"]), datetime.fromisoformat(s["end"]) if s["end"] else at)
+                for s in state["segments"]]
+    if not segments:
+        return state
+    for source in registry.conversation_sources:
+        quiet = getattr(source, "quiet", None)
+        if quiet is None:
+            continue
+        try:
+            away = quiet(ctx, state["work_id"], segments[0][0], segments[-1][1])
+        except OSError as exc:
+            print("work: conversation log not read (%s); the wall clock is used" % exc, file=sys.stderr)
+            continue
+        for low, high in away:
+            low, high = low.astimezone(segments[0][0].tzinfo), high.astimezone(segments[0][0].tzinfo)
+            segments = [part for start, end in segments
+                        for part in ((start, min(end, low)), (max(start, high), end)) if part[0] < part[1]]
+    return dict(state, segments=[{"start": iso(s), "end": iso(e)} for s, e in segments])
+
+
 def wait_minutes_of(state, cap):
     """Minutes the person waited: each gap between two segments (pause -> resume), at most `cap` minutes per gap."""
     total = 0.0
@@ -449,7 +473,7 @@ def account(store, state, at):
         for week, hours in deduct(ctx, state, started, finished).items():
             deducted[week] = deducted.get(week, 0.0) + hours
     total, ids = 0.0, []
-    for week, item in sorted(ai_hours_by_week(state, config).items()):
+    for week, item in sorted(ai_hours_by_week(without_quiet(ctx, store.registry, state), config).items()):
         hours = round(max(0.0, item["hours"] - deducted.get(week, 0.0)), 5)
         total += hours
         if hours <= 0:
@@ -511,7 +535,7 @@ def cmd_account(store, args, at):
         return 0
     code = 0
     for state in pending:
-        hours = elapsed_seconds(state) / 3600
+        hours = elapsed_seconds(without_quiet(store.ctx.with_now(at), store.registry, state)) / 3600
         print("%s  %-11s %-14s %.4f h%s" % (state["work_id"], state["status"], state["entrypoint"], hours,
                                             "" if args.apply else "  (dry run)"))
         if args.apply:
@@ -538,7 +562,7 @@ def cmd_finish(store, args, at):
     if finished is None:
         print("no change: %s was finished by another call" % args.work_id)
         return 0
-    hours = round(elapsed_seconds(finished, at) / 3600, 4)
+    hours = round(elapsed_seconds(without_quiet(store.ctx.with_now(at), store.registry, finished), at) / 3600, 4)
     hours_line = (store.ctx.config.get("work") or {}).get("report_hours_line")
     for report in args.report or []:
         if not write_report_line(report, args.work_id, store.ctx.root):
