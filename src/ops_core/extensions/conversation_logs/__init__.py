@@ -99,6 +99,35 @@ def event_turns(path, root):
     return [(start, end) for _, start, end in turns]
 
 
+# what an app writes when work left running in the background ends: the quiet before it was a wait, not an absence
+FINISHED_NOTICE = ("<task-notification>", "<status>completed")
+
+
+def _marks(path, work_id):
+    """(time, names the work, reports a finished background task) of every record with a time."""
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            try:
+                at = _at(json.loads(line)["timestamp"])
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            yield at, work_id in line, all(text in line for text in FINISHED_NOTICE)
+
+
+def quiet_stretches(marks, start, end):
+    """The parts of [start, end] where nothing was recorded for `SILENCE`, unless a background task ended them."""
+    notices = [at for at, _, notice in marks if notice]
+    times = sorted(at for at, _, _ in marks)
+    out = []
+    for before, after in zip(times, times[1:]):
+        if after - before < SILENCE or any(timedelta(0) <= n - after <= timedelta(minutes=1) for n in notices):
+            continue
+        low, high = max(before, start), min(after, end)
+        if low < high:
+            out.append((low, high))
+    return out
+
+
 def _inside(folder, cwd):
     try:
         Path(cwd).resolve().relative_to(Path(folder).resolve())
@@ -110,11 +139,28 @@ def _inside(folder, cwd):
 class ConversationLogs:
     name = "conversation-logs"
 
+    @staticmethod
+    def _folders(ctx):
+        return (Path(os.environ.get("OPS_TRANSCRIPT_DIR") or
+                     Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(ctx.root))),
+                Path(os.environ.get("OPS_EVENT_LOG_DIR") or Path.home() / ".codex" / "sessions"))
+
+    def quiet(self, ctx, work_id, start, end):
+        """[(start, end)] inside a work with no record at all: the app was closed, or nothing was being done. The
+        conversation that began the work is read; when none names it, all of the project's. Nothing without a log."""
+        messages, threads = self._folders(ctx)
+        paths = list(messages.glob("*.jsonl")) if messages.is_dir() else []
+        if threads.is_dir():
+            paths += [p for p in threads.rglob("*.jsonl")
+                      if p.stat().st_mtime >= start.timestamp() and event_turns(p, ctx.root) is not None]
+        logs = [list(_marks(p, work_id)) for p in paths if p.stat().st_mtime >= start.timestamp()]
+        began = [marks for marks in logs if any(
+            named and -60 <= (at - start).total_seconds() <= 600 for at, named, _ in marks)]
+        return quiet_stretches([mark for marks in (began or logs) for mark in marks], start, end)
+
     def turns(self, ctx, low, high):
         """[(start, end)] overlapping [low, high], or None when this project has no conversation log."""
-        messages = Path(os.environ.get("OPS_TRANSCRIPT_DIR") or
-                        Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(ctx.root)))
-        threads = Path(os.environ.get("OPS_EVENT_LOG_DIR") or Path.home() / ".codex" / "sessions")
+        messages, threads = self._folders(ctx)
         found, has_log = [], messages.is_dir()
         if has_log:
             for path in messages.glob("*.jsonl"):
