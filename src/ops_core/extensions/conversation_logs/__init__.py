@@ -136,14 +136,22 @@ def _inside(folder, cwd):
         return False
 
 
+def _home(ctx):
+    """The user's home, or a folder that is not there when the environment names none: then there is no log to read."""
+    try:
+        return Path.home()
+    except (RuntimeError, OSError):
+        return Path(ctx.root) / "no-home"
+
+
 class ConversationLogs:
     name = "conversation-logs"
 
     @staticmethod
     def _folders(ctx):
         return (Path(os.environ.get("OPS_TRANSCRIPT_DIR") or
-                     Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(ctx.root))),
-                Path(os.environ.get("OPS_EVENT_LOG_DIR") or Path.home() / ".codex" / "sessions"))
+                     _home(ctx) / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(ctx.root))),
+                Path(os.environ.get("OPS_EVENT_LOG_DIR") or _home(ctx) / ".codex" / "sessions"))
 
     def quiet(self, ctx, work_id, start, end):
         """[(start, end)] inside a work with no record at all: the app was closed, or nothing was being done. The

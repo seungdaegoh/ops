@@ -1,6 +1,9 @@
 import json
 import os
 import unittest
+from types import SimpleNamespace
+from unittest import mock
+from pathlib import Path
 from unittest import mock
 
 from ops_core.extensions import conversation_logs
@@ -56,6 +59,13 @@ class QuietWorkTimeTest(TempRoot):
     def test_without_a_log_the_wall_clock_stays(self):
         self.assertAlmostEqual(self.hours(self.state()), 5.0)
 
+
+class NoHomeTest(unittest.TestCase):
+    def test_an_environment_without_a_home_folder_has_no_log_and_does_not_fail(self):
+        from ops_core.extensions.conversation_logs import ConversationLogs
+        with mock.patch.object(Path, "home", side_effect=RuntimeError("no home")), mock.patch.dict("os.environ", {}, clear=True):
+            folders = ConversationLogs._folders(SimpleNamespace(root=Path("nowhere")))
+        self.assertFalse(any(folder.exists() for folder in folders))
 
 if __name__ == "__main__":
     unittest.main()
