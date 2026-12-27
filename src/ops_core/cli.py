@@ -23,6 +23,7 @@ from ops_core.ext.registry import CORE_SETTING_KEYS
 from ops_core.core.config import read_json_object
 from ops_core.supervisor import commands as talk_commands
 from ops_core.supervisor import status as status_mod
+from ops_core.supervisor import run_limit
 from ops_core.supervisor.service import prepare_gate
 from ops_core.supervisor.steps import open_items_warning
 from ops_core.supervisor import instructions
@@ -60,6 +61,7 @@ def build_parser(registry=None):
     src = g.add_mutually_exclusive_group(required=True)
     src.add_argument("--sample", type=int, action="append", help="tokens of a recent call (repeat)")
     src.add_argument("--module", help="kind of request: its recent calls are the samples (see the plug-ins' call history)")
+    g.add_argument("--work", help="the autonomous work the call belongs to: its time limit (run_limits) is checked too")
     g.add_argument("--calls", type=int, default=1, help="planned number of calls")
     g.add_argument("--record", action="store_true", help="also record the call (needs --id and --hours)")
     g.add_argument("--id", help="unique id of the call, for --record (repeating it does not count twice)")
@@ -129,7 +131,16 @@ def _gate(ctx, registry, args):
     if args.record and (not args.id or args.hours is None):
         print("ops: --record requires --id and --hours", file=sys.stderr)
         return 2
+    over = None
+    if args.work:
+        try:
+            over = run_limit.reached(ctx, work.Store(ctx, registry).load(args.work))
+        except work.RecordError as e:
+            print("ops: %s" % e, file=sys.stderr)
+            return 2
     result, ledger, values = prepare_gate(ctx, registry, args.module, args.calls, samples=args.sample)
+    if over:
+        result.update(allowed=False, reason=over, blocked_by=list(result.get("blocked_by") or []) + ["run_limits.execution_hours"])
     if args.record and args.tokens is None and not values:
         print("ops: no samples; --tokens is required to record", file=sys.stderr)
         return 2

@@ -1,6 +1,6 @@
 """Default settings a plugin brings (`settings` in plugin.json): shown at inspect, written into `ops.json` only on approval.
 
-A plugin may bring a block of its own, the week start (`timezone`, `reset`) and more names for the work id that `work exec`
+A plugin may bring a block of its own, the week start (`timezone`, `reset`), the time limit of one run (`run_limits`) and more names for the work id that `work exec`
 hands to a tool (`work.exec_env_aliases`, names ending in `_WORK_ID`); no other setting of Core. A value that is already there is never replaced unless the user chose the plugin's for that key.
 """
 import json
@@ -34,8 +34,14 @@ def check(value):
                 raise ValueError("work takes only exec_env_aliases, a list of names that end in _WORK_ID")
             flat["work.exec_env_aliases"] = names
             continue
+        if key == "run_limits":
+            hours = item.get("execution_hours") if isinstance(item, dict) and list(item) == ["execution_hours"] else None
+            if isinstance(hours, bool) or not isinstance(hours, (int, float)) or not 0 < hours < float("inf"):
+                raise ValueError("run_limits takes only execution_hours, a number above 0")
+            flat["run_limits.execution_hours"] = hours
+            continue
         if key in _CORE or "." in key or not isinstance(item, dict):
-            raise ValueError("a plugin may bring a settings block of its own, timezone, reset and work.exec_env_aliases; not %r" % key)
+            raise ValueError("a plugin may bring a settings block of its own, timezone, reset, run_limits and work.exec_env_aliases; not %r" % key)
         for name, inner in item.items():
             if key == "run_start" and (name != "auto_after_minutes" or isinstance(inner, bool)
                                        or not isinstance(inner, int) or inner < 1):

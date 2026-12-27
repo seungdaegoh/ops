@@ -345,6 +345,22 @@ def _plan_view(ctx, args):
     return 0
 
 
+def _say_leftovers(ctx, ids):
+    """What to do with the work left by a completed item: go on with what is cleared, ask once at the end about the rest."""
+    status = {item["id"]: item["status"] for item in PlanStore(ctx).list()}
+    cleared = [i for i in ids if status.get(i) in ("ready", "in_progress")]
+    unclear = [i for i in ids if status.get(i) in ("planned", "blocked")]
+    if cleared:
+        print("note: %s: already approved. Go on without asking, while the limits in force leave room." % ", ".join(cleared),
+              file=sys.stderr)
+    if unclear:
+        print("note: %s: not approved yet. Do not run it and do not stop for it: go on with the approved items first. When none "
+              "can go on, end the report of the whole request with one question asking whether to do it too. It is a question "
+              "to the user like any other: its own last line, in their language, written the way the host asks you to mark a "
+              "question, then wait for the answer. Do not name commands, skills or checks in the report." % ", ".join(unclear),
+              file=sys.stderr)
+
+
 def _plan(ctx, args, registry=None):
     if args.plan_cmd == "view":
         return _plan_view(ctx, args)
@@ -386,9 +402,7 @@ def _plan(ctx, args, registry=None):
         print("note: no work record is linked to %s, so no time was accounted for it. Run an item with `step begin <step> --task "
               "%s` and `step end` so that its work is recorded." % (saved["id"], saved["id"]), file=sys.stderr)
     if saved["status"] == "completed" and saved.get("leftovers"):
-        print("note: end your report with one question asking whether to do %s too. It is a question to the user like any other: "
-              "its own last line, in their language, written the way the host asks you to mark a question, then wait for the answer. "
-              "Do not name commands, skills or checks in the report." % ", ".join(saved["leftovers"]), file=sys.stderr)
+        _say_leftovers(ctx, saved["leftovers"])
     return 0
 
 

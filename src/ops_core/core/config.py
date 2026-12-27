@@ -27,6 +27,7 @@ DEFAULTS = {
     "mode": "autonomous",
     "limits": {"tokens": 100 * MILLION, "execution_hours": None},
     "daily_limits": {"tokens": None, "execution_hours": None},
+    "run_limits": {"execution_hours": None},   # one autonomous work, from its last start or resume
     "reset": {"day": "Monday", "time": "00:00"},
     "fixed_zones": {},
     "state_dir": None,
@@ -148,6 +149,10 @@ def load_config(root, config_path=None, layers=(), cwd=None, environ=None):
             sources.append(("server settings", server_path.resolve()))
     data["limits"] = normalize_limits(data.get("limits"))
     data["daily_limits"] = normalize_limits(data.get("daily_limits"))
+    run = data.get("run_limits")
+    if not isinstance(run, dict) or set(run) - {"execution_hours"}:
+        raise ConfigError("run_limits takes only execution_hours")
+    _number(run.get("execution_hours"), "run_limits.execution_hours")
     rounds = data.get("max_rounds")
     if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1:
         raise ConfigError("max_rounds must be a whole number of 1 or more, got %r" % (rounds,))

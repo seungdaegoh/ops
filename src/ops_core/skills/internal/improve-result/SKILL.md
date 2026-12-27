@@ -14,7 +14,7 @@ A checkpoint on the same work (`work checkpoint <work_id> --note "<what changed 
 ## Commands
 1. If no shortfall is known, assess the current means against the criteria and change only a supported issue. If none is found, record that and continue to execute-task. Otherwise find what made the shortfall: the method, the input, a script, a writing skill. Change that, not the finished result by hand; a patched result leaves the fault where it was. `execute-task` then makes the affected part again.
 2. Change only what the shortfall names. Do not widen the scope or touch parts that met their criteria.
-3. Before every AI call run `ledger gate --module <kind>`; if it refuses, stop and report.
+3. Before every AI call run `ledger gate --module <kind> --work <work_id>`; if it refuses, stop and report.
 4. `step verify` may print `next.skills` and, for each check, `instructions`: read them completely and make the change their way.
 5. Record what changed and which criteria must be checked again, then go on with `execute-task` and `verify-result`, as `next` says. The program counts the rounds.
 

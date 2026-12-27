@@ -8,7 +8,7 @@ from ops_core.ext.api import Cycle, Step
 BUILTIN_CYCLE = Cycle("core", [Step("talk", "attended"), Step("work", "autonomous")], handoff="plan item id", builtin=True)
 
 CORE_SETTING_KEYS = ("limits", "daily_limits", "timezone", "reset", "user_time", "mode", "state_dir", "extensions",
-                     "policy_version", "plan", "check_timeout_seconds", "max_rounds", "entries")
+                     "policy_version", "plan", "check_timeout_seconds", "max_rounds", "entries", "run_limits")
 
 
 STAGE_POINTS = ("begin", "verify", "improve", "role")  # role is opt-in via step role --use-code
@@ -26,6 +26,7 @@ class Registry:
         self.open_item_listers = []  # (name, callable (ctx) -> [ids of open items])
         self.task_phases = []      # (name, callable (ctx, task id) -> (project, phase) | None)
         self.start_checks = []     # (name, callable (ctx, task id) -> why not | None)
+        self.end_checks = []       # (name, callable (ctx, work state, reports) -> why not | None)
         self.hook_owners = {}      # hook of a plugin -> its name
         self.phase_checks = []     # (name, callable (ctx, project, from, to) -> why not | None)
         self.plan_checks = []      # callables (ctx, item, prior) -> None; raising refuses the plan save (see check_plan_item)
@@ -136,6 +137,12 @@ class Registry:
     def add_start_check(self, check):
         """`check(ctx, task_id)` returns why work on this item may not start now, or None. It can only refuse."""
         self.start_checks.append((self.registering or "extension", check))
+
+    def add_end_check(self, check):
+        """`check(ctx, state, reports)` returns why this work may not end as completed yet, or None. `state` is the work record
+        (`entrypoint` is the step), `reports` the paths given to `step end`. It can only refuse; closing a work as failed or
+        abandoned is never held."""
+        self.end_checks.append((self.registering or "extension", check))
 
     def add_phase_check(self, check):
         """`check(ctx, project, from_phase, to_phase)` returns why the phase may not change yet, or None. It can only refuse."""

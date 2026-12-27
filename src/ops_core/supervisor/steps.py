@@ -17,7 +17,7 @@ from ops_core.ledger import gate, user_time
 from ops_core.plan import PlanStore, phases, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
-from ops_core.supervisor import completion, means as means_files, rounds, run_start
+from ops_core.supervisor import completion, means as means_files, rounds, run_limit, run_start
 from ops_core.supervisor.service import begin_step, finish_step
 from ops_core.supervisor.skills import check_methods, delivered, internal_skill_names, internal_skill_path, with_methods
 from ops_core.work import record, trace
@@ -175,6 +175,9 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         if not any("max_rounds" in event for event in events):      # the limit of this work is fixed here
             store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now),
                                    "note": "round limit: %d" % limit, "refs": [], "max_rounds": limit})
+        until = run_limit.until(ctx, store.load(work_id))
+        if until:
+            out["run_until"] = record.iso(until)
         out.update(round=rounds.current_round(events, limit), max_rounds=limit,
                    next=with_methods(registry, step, rounds.next_step(events, registry, step)))
     elif work_id and diagnose is not None:      # only the cause is asked for: nothing is changed, so there is no round
@@ -351,6 +354,17 @@ def _refused_by_plugins(ctx, registry, tasks):
     return lines
 
 
+def _end_refused_by_plugins(ctx, registry, state, reports):
+    for name, check in registry.end_checks:
+        try:
+            why = check(ctx, state, list(reports or []))
+        except Exception as exc:  # noqa: BLE001  a check that fails open is no check
+            why = "the end check failed: %s: %s" % (type(exc).__name__, exc)
+        if why:
+            return "%s: %s" % (name, why)
+    return None
+
+
 def _link_plan_items(ctx, work_id, tasks):
     """Add the work to each named plan item (once). A plan owned by a stack is not written; an unknown id only gets a note."""
     if not tasks or plan_owner(ctx.config):
@@ -404,7 +418,8 @@ def end(ctx, registry, step, outcome="completed", reports=(), note=None, work_id
               file=sys.stderr)
         return 2
     if outcome == "completed" and targets and targets[0]["status"] in record.OPEN_STATUSES:     # before anything is closed
-        refused = completion.refusal(ctx, registry, store, targets[0]["work_id"])
+        refused = (completion.refusal(ctx, registry, store, targets[0]["work_id"])
+                   or _end_refused_by_plugins(ctx, registry, targets[0], reports))
         if refused:
             print("ops: not ended. %s" % refused, file=sys.stderr)
             return 1
