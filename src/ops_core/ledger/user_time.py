@@ -403,6 +403,7 @@ def run(ctx, registry, cmd, step=None, mode=None, minutes=None, note=None, setti
         block = presence.conversation_block(turns, change_at, s["away_minutes"]) if turns else None
         if block is None:
             return floor
+        block = max(block, sealed_at)     # the file was as sealed until then: what went before is not this change
         return max(floor, _presence_minutes(turns, _charged(store.events()), block, change_at, s["away_minutes"]))
 
     def check_watched():

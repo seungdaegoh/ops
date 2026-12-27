@@ -10,7 +10,7 @@ import contextlib
 import io
 import json
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ops_core.ext import attention
 from ops_core.ledger import gate, user_time
@@ -21,6 +21,21 @@ from ops_core.supervisor import completion, means as means_files, rounds, run_st
 from ops_core.supervisor.service import begin_step, finish_step
 from ops_core.supervisor.skills import check_methods, delivered, internal_skill_names, internal_skill_path, with_methods
 from ops_core.work import record, trace
+
+
+# as old as a run lock may get: a work left open longer than this no longer counts as running
+RUNNING = timedelta(hours=2)
+
+
+def _seal_running(ctx, registry, store):
+    """While an autonomous step is at work, what changed the watched files is that step, not the person: take the files as
+    they are before another step starts, so that the change is not charged as person time."""
+    settings = user_time.deep_settings(ctx)
+    for state in store.all_states():
+        if (state["status"] == "running" and ctx.now - datetime.fromisoformat(state["last_event_at"]) < RUNNING
+                and user_time.declared_kind(settings, registry, state["entrypoint"], strict=False) == "autonomous"):
+            user_time.run(ctx, registry, "seal", state["entrypoint"])
+            return
 
 
 def _store(ctx, registry):
@@ -109,6 +124,7 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
         except ValueError as exc:
             print("ops: not started. %s" % exc, file=sys.stderr)
             return 1
+    _seal_running(ctx, registry, store)
     timed = user_time.run(ctx, registry, "start" if kind == "attended" else "call", step, mode)
     messages = _say(timed)
     out = {"step": step, "kind": kind, "started": False, "work_id": None, "reused": False, "messages": messages}

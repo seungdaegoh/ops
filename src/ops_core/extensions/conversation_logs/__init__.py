@@ -11,13 +11,19 @@ Only the start and end time of each turn are used; no text of a conversation is 
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 API_VERSION = 1
 
 # the first words of the summary an agent writes when a conversation goes on after its context ran out: not a new prompt
 CONTINUATION_PREFIX = "This session is being continued from a previous conversation"
+
+# text an app puts into the conversation by itself: not a new prompt
+INJECTED_PREFIXES = (CONTINUATION_PREFIX, "<system-reminder>")
+# a turn with no record for this long was not running (the app was closed, or nobody was there): it is cut there.
+# Longer than any foreground command an agent waits for.
+SILENCE = timedelta(minutes=30)
 
 
 def _at(text):
@@ -43,7 +49,7 @@ def _is_prompt(record):
         return False
     content = (record.get("message") or {}).get("content")
     if isinstance(content, str):
-        return bool(content.strip()) and not content.lstrip().startswith(CONTINUATION_PREFIX)
+        return bool(content.strip()) and not content.lstrip().startswith(INJECTED_PREFIXES)
     return isinstance(content, list) and any(b.get("type") == "text" for b in content) and not any(
         b.get("type") == "tool_result" for b in content)
 
@@ -59,7 +65,11 @@ def message_turns(path):
             current = [_at(record["timestamp"]), _at(record["timestamp"]), False]
             found.append(current)
         elif current is not None:
-            current[1] = max(current[1], _at(record["timestamp"]))
+            at = _at(record["timestamp"])
+            if at - current[1] >= SILENCE:
+                current = [at, at, False]
+                found.append(current)
+            current[1] = max(current[1], at)
             current[2] = current[2] or kind == "assistant"
     return [(start, end) for start, end, answered in found if answered]
 
@@ -79,7 +89,11 @@ def event_turns(path, root):
             current = [payload.get("turn_id"), _at(record["timestamp"]), _at(record["timestamp"])]
             turns.append(current)
         elif current is not None and payload.get("turn_id") == current[0]:
-            current[2] = max(current[2], _at(record["timestamp"]))
+            at = _at(record["timestamp"])
+            if at - current[2] >= SILENCE:
+                current = [current[0], at, at]
+                turns.append(current)
+            current[2] = max(current[2], at)
             if ptype in ("task_complete", "turn_aborted"):
                 current = None
     return [(start, end) for _, start, end in turns]

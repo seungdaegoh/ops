@@ -1,5 +1,7 @@
 """Person time from conversation turns: a short pause counts with the AI turn before it, a long pause (away) counts one
 minute and drops that turn. Without a conversation log the wall clock stays."""
+import contextlib
+import io
 import json
 import os
 import unittest
@@ -9,6 +11,7 @@ from pathlib import Path
 from ops_core.extensions import conversation_logs
 from ops_core.ledger import presence
 from ops_core.ledger import user_time as ut
+from ops_core.supervisor import steps
 from tests.helpers import TZ, TempRoot, at
 
 DAY = "2026-11-30T"
@@ -168,6 +171,12 @@ class SessionTest(TempRoot):
         self.run_cmd("start", "review", "11:00")
         self.assertEqual(self.charged(), [25.0])
 
+    def test_outside_change_is_not_charged_before_the_last_seal(self):
+        self.source(("06:00", "12:00"))                       # one turn that began long before the seal at 09:01
+        self.change_note("09:30")
+        self.run_cmd("start", "review", "12:00")
+        self.assertEqual(self.charged(), [29.0])
+
     def test_outside_change_is_never_below_the_floor(self):
         self.source(("09:30", "09:33"))
         self.change_note("09:33")
@@ -178,6 +187,28 @@ class SessionTest(TempRoot):
         self.change_note("09:55")
         self.run_cmd("start", "review", "11:00")
         self.assertEqual(self.charged(), [10])
+
+
+class RunningStepTest(TempRoot):
+    """What an autonomous step at work changes is not person time when another step starts in the middle of it."""
+
+    def test_a_change_during_an_autonomous_step_is_not_charged(self):
+        note = self.root / "note.txt"
+        note.write_text("v1")
+        reg = self.registry()
+        reg.add_watched_file(Note(note))
+
+        def begin(step, clock):
+            ctx = self.ctx(DAY + clock + ":00" + TZ)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(steps.begin(ctx, reg, step), 0)
+            return ctx
+
+        begin("work", "09:00")
+        note.write_text("v2")                    # the step's own change
+        ctx = begin("talk", "09:30")
+        events = ut.Store(ctx, ut.deep_settings(ctx)).events()
+        self.assertEqual([e for e in events if e["mode"] == "external-change"], [])
 
 
 class ConversationLogsTest(TempRoot):
@@ -221,6 +252,26 @@ class ConversationLogsTest(TempRoot):
             self.message("user", "09:30"), self.message("assistant", "09:31"),
             self.message("user", "09:50")])                    # no answer yet: not a turn
         self.assertEqual(self.turns(), [("09:00", "09:05"), ("09:30", "09:31")])
+
+    def test_a_long_silence_inside_a_turn_is_not_part_of_it(self):
+        self.write(self.messages, "s.jsonl", [
+            self.message("user", "08:00"), self.message("assistant", "08:05"),
+            {"type": "user", "timestamp": when("11:00").isoformat(),         # written when the app came back
+             "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "x"}]}},
+            self.message("assistant", "11:01")])
+        self.assertEqual(self.turns(), [("08:00", "08:05"), ("11:00", "11:01")])
+
+    def test_a_long_command_inside_a_turn_stays_in_it(self):
+        self.write(self.messages, "s.jsonl", [
+            self.message("user", "09:00"), self.message("assistant", "09:01"), self.message("assistant", "09:29")])
+        self.assertEqual(self.turns(), [("09:00", "09:29")])
+
+    def test_injected_text_is_not_a_prompt(self):
+        self.write(self.messages, "s.jsonl", [
+            self.message("user", "09:00"), self.message("assistant", "09:03"),
+            {"type": "user", "timestamp": when("09:09").isoformat(), "message": {"content": "<system-reminder>x"}},
+            self.message("assistant", "09:10")])
+        self.assertEqual(self.turns(), [("09:00", "09:10")])
 
     def event(self, ptype, clock, turn):
         return {"timestamp": when(clock).isoformat(), "type": "event_msg", "payload": {"type": ptype, "turn_id": turn}}
