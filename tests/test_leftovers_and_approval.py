@@ -74,6 +74,27 @@ class LeftOverWorkIsDeclaredTest(CliCase):
         items = {i["id"]: i for i in json.loads(self.cli("plan", "show").stdout)["items"]}
         self.assertEqual(items["T-1"]["leftovers"], ["T-2"])
 
+    def test_an_approved_leftover_goes_on_and_only_another_one_is_asked_about_at_the_end(self):
+        self.run_item()
+        self.saved(id="T-2", status="ready", acceptance=["b"])
+        self.saved(id="T-3", status="planned", open_questions=["criteria?"])
+        done = self.upsert(id="T-1", status="completed", acceptance=["a"], leftovers=["T-2", "T-3"], verification=CHECKED)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        go_on, ask = [line for line in done.stderr.splitlines() if line.startswith("note: T-")]
+        self.assertIn("T-2: already approved. Go on without asking", go_on)
+        self.assertNotIn("T-3", go_on)
+        self.assertIn("T-3: not approved yet", ask)
+        self.assertNotIn("T-2", ask)
+        self.assertEqual(self.cli("step", "end", "work", "--outcome", "completed").returncode, 0)
+        self.assertEqual(self.cli("step", "begin", "work", "--task", "T-2").returncode, 0)      # no question in between
+        self.assertEqual(self.cli("step", "begin", "work", "--task", "T-3").returncode, 1)      # still needs the user
+
+    def test_only_approved_leftovers_bring_no_question(self):
+        self.run_item()
+        self.saved(id="T-2", status="ready", acceptance=["b"])
+        done = self.upsert(id="T-1", status="completed", acceptance=["a"], leftovers=["T-2"], verification=CHECKED)
+        self.assertNotIn("question", done.stderr)
+
     def test_a_reopened_item_declares_again(self):
         self.run_item()
         self.saved(id="T-1", status="completed", acceptance=["a"], leftovers=[], verification=CHECKED)

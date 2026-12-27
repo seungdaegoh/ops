@@ -111,6 +111,15 @@ class SkillTextTest(unittest.TestCase):
         assert "`planned` or `cancelled`" in run
         assert "`cancelled`" in plan
 
+    def test_approved_work_goes_on_without_asking_within_the_limits(self):
+        wrap, order, talk = self.text("internal/finalize-work"), self.text("internal/orchestrate"), self.text("talk")
+        assert "an approval the user already gave is enough" in wrap
+        assert "Not covered: record it and go on with the rest" in wrap
+        assert "report once for the whole request" in wrap
+        assert "take the next one without asking" in order and "`ledger gate" in order
+        assert "go on with the remaining work item after item without asking" in talk
+        assert "never ask the user to change a limit" in order
+
     def test_the_first_plan_holds_every_item_of_the_source_list(self):
         assert "save every item it holds" in self.text("internal/plan")
 

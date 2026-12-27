@@ -3,7 +3,7 @@
 A small, dependency-free core for tracking AI-assisted work: **work records**, a **weekly usage ledger**, and a
 **budget gate** that decides whether new work may start. Everything specific to a team or tool is a plug-in.
 
-> Status: `0.1.0.dev7`. The plug-in API is provisional until the first release.
+> Status: `0.1.0.dev8`. The plug-in API is provisional until the first release.
 
 ## Ideas
 
@@ -25,7 +25,9 @@ selects the next approved item. `execute-task` makes an output result and
 `verify-result` checks it against the task's criteria. Inside an item the program
 keeps the order: `step verify` records each round and prints what comes next
 (improve how the result is made, make it again, check it again), at most `max_rounds`
-rounds (default 3). The finished item returns to `orchestrate`, which can continue or stop.
+rounds (default 3). The finished item returns to `orchestrate`, which goes on with the next one without asking,
+as long as it lies in the scope the user approved and the limits in force (time, tokens) leave room. Work outside
+that scope is recorded and asked about once, at the end.
 Once the required results are ready, `verify-result` checks the combined
 result against the request. If the overall goal is unmet and work remains
 within scope, the flow returns to `plan`. Otherwise `talk` reports the result
@@ -461,6 +463,12 @@ happens when the planning step ends with a report. An autonomous step of a waiti
 `ops run cancel` takes it out of both. A plan that changed after it was shown is not started by itself, and one plan starts once.
 `run_start.auto_after_minutes` in `ops.json` is the waiting time. Ops has no default: without it nothing starts by itself.
 
+## How long one run may go on
+
+`run_limits.execution_hours` in `ops.json` is the time one autonomous work may keep taking new parts, counted from its last
+start or resume. Ops has no default; a plugin may bring one, which is written only when you approve it. `step begin` then prints
+`run_until`, and `ledger gate --module KIND --work WORK_ID` answers no after that time. Nothing that is running is cut off.
+
 ## Batch runs on a Linux server (optional)
 
 A Linux administrator can run waiting plans at fixed times. `/etc/ops/batch.json` names the times (default 09:30 and
@@ -482,6 +490,7 @@ project. `ops project set CODE --phase N` shows the one line it would change; `-
 A plugin that owns the todo tells the phase of its items with `registry.add_task_phase`, and may refuse a phase change with
 `registry.add_phase_check`.
 `registry.add_start_check` lets a plugin hold an item of its todo: `check(ctx, task_id)` returns why, or nothing.
+`registry.add_end_check` lets a plugin hold a step from ending as completed: `check(ctx, state, reports)` returns why, or nothing.
 `registry.add_open_items` gives the open items of that todo, so that `project show` counts them by phase: `lister(ctx)` returns ids.
 
 ## Which instructions a work was given
