@@ -453,6 +453,9 @@ pip install pytest          # the only thing pip is used for
 python -m pytest -q
 ```
 
+`python tests/quick.py` runs the quick set (300-400 tests) in parallel in under 3 minutes and needs no pytest for most
+files; `--all` runs everything and is what to run before merging into `main`.
+
 License: Apache-2.0.
 
 ## Asking before a run starts
