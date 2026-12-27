@@ -212,6 +212,12 @@ def _stack(ctx, registry, args):
         out["pending"] = ["code approval"] if stack["code_files"] and not stack["code_enabled"] else []
         out["plan"] = read_plan(ctx.root)
         out["declared_commands"] = _declared_commands(ctx)
+        added = {Path(folder).resolve() for folder in PluginStore(ctx).folders()}
+        left = [folder for folder in summary["plugins"] if Path(folder).resolve() not in added]
+        if left:
+            out["plugins_not_added"] = left
+            out["next"] = ("Attaching did not add these plugins. For each run `plugin inspect <folder>`, tell the user what it "
+                           "adds and ask whether to add it; the connection is not finished before they answered.")
         _print(out)
         return 0
     if args.stack_cmd == "create":
