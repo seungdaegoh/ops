@@ -60,6 +60,8 @@ def resolve(ctx, registry, request):
     """{"kind": "none" | "candidate" | "conflict" | "broken" | "missing" | "entry", ...}"""
     table = declared(ctx)
     said = words_of(request)
+    while said.lstrip("/").startswith("talk "):     # `/talk think` handed over as typed is the word `think`
+        said = said.lstrip("/")[len("talk "):]
     text = said.lstrip("/")
     typed = _typed(ctx, text) if said.startswith("/") else None
     hit = _match(text, table)

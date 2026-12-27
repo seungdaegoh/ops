@@ -3,7 +3,7 @@
 A small, dependency-free core for tracking AI-assisted work: **work records**, a **weekly usage ledger**, and a
 **budget gate** that decides whether new work may start. Everything specific to a team or tool is a plug-in.
 
-> Status: `0.1.0.dev6`. The plug-in API is provisional until the first release.
+> Status: `0.1.0.dev7`. The plug-in API is provisional until the first release.
 
 ## Ideas
 
@@ -492,6 +492,7 @@ It records what was handed over, not that it was followed.
 
 ## Settings a plugin brings
 
-`plugin.json` may hold `settings`: a block of the plugin's own, `timezone` and `reset`. `plugin inspect` shows what an approval would
+`plugin.json` may hold `settings`: a block of the plugin's own, `timezone`, `reset`, `run_start.auto_after_minutes` and
+`work.exec_env_aliases` (more names, ending in `_WORK_ID`, that `work exec` gives the work id). `plugin inspect` shows what an approval would
 add to `ops.json`; a value that is already there stays unless `--use-setting <key>` names it. `plugin remove --remove-settings` takes
 out the added values nobody changed, except the week start.

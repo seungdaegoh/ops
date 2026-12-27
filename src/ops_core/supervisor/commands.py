@@ -412,7 +412,9 @@ def _step(ctx, registry, args):
                       file=sys.stderr)
                 return 1
             if entry["kind"] == "candidate":        # nothing is started, so that no second step is left open
-                _print({"started": False, "entry": entry})
+                word = entry["candidates"][0].rsplit(" (", 1)[0]
+                _print({"started": False, "entry": entry, "next": "nothing is open yet. Run one of these, never both: when the other "
+                        "words only ask to do it, `step begin talk --request \"%s\"`; otherwise `step begin talk`" % word})
                 return 0
             if entry["kind"] == "entry":
                 step, mode = entry["step"], entry["mode"] or mode

@@ -53,6 +53,10 @@ class EntriesTest(EntriesCase):
             out = self.begin(said)
             self.assertEqual((out["started"], out["entry"]["kind"]), (False, "candidate"), said)
             self.nothing_open()
+        self.assertIn('--request "think"', self.begin("think please")["next"])
+        for said in ("/talk think", "talk think", "/talk /demo-think long"):
+            self.assertEqual(self.begin(said)["step"], "demo-think", said)
+        self.assertEqual(self.begin("/talk think please")["entry"]["kind"], "candidate")
         self.assertNotIn("entry", self.begin("make me a report"))
         typed = self.begin("/demo-think long")
         self.assertEqual((typed["step"], typed["entry"]["mode"]), ("demo-think", "long"))
@@ -96,6 +100,18 @@ class EntriesTest(EntriesCase):
         self.ok("plugin", "remove", "demo-kit")
         self.assertTrue(self.command("demo-think").exists())        # the user's own request stays
         self.assertTrue(self.command("talk").exists())
+
+    def test_a_folder_that_cannot_be_written_is_reported_and_the_rest_is_made(self):
+        self.add(self.kit())
+        (self.root / ".agents" / "skills" / "demo-think").write_text("in the way", encoding="utf-8")
+        for name in ("demo-think", "demo-run"):
+            folder = self.root / "library" / "skills" / name
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "SKILL.md").write_text("---\nname: %s\ndescription: d\n---\ntext\n" % name, encoding="utf-8")
+        made = self.ok("stack", "attach", str(self.root / "library"))["declared_commands"]
+        self.assertEqual(len(made["not_written"]), 1)
+        self.assertIn("skill command add demo-think", made["tell_user"])
+        self.assertTrue(self.command("demo-think").exists())
 
     def test_removing_the_plugin_removes_only_what_it_declared(self):
         self.library("demo-think", "demo-run")

@@ -29,8 +29,10 @@ def _source(pointer):
     return Path(os.path.normpath(os.path.join(str(pointer.parent), found.group(1)))) if found else None
 
 
-def add(ctx, skills, names, declared_by=None):
-    """`skills` are the attached ones (name, description, path). Returns (installed, conflicts)."""
+def add(ctx, skills, names, declared_by=None, failed=None):
+    """`skills` are the attached ones (name, description, path). Returns (installed, conflicts).
+
+    A file that cannot be written (a tool that guards its own folder) goes to `failed` when a list is given."""
     by_name = {}
     for skill in skills:
         by_name.setdefault(skill["name"], []).append(skill)
@@ -62,7 +64,13 @@ def add(ctx, skills, names, declared_by=None):
                 body += ("Begin it with `step begin talk --request \"/%s <the words typed after it>\"`: when that starts the step, do not begin "
                          "another one. `ops` may not be on PATH: run it from the workspace root as `%s`.\n" % (name, run_command(ctx)))
                 body += "%s declared command of plugin: %s -->\n" % (_MARKER, declared_by)
-            _write_if_changed(pointer, body.encode("utf-8"))
+            try:
+                _write_if_changed(pointer, body.encode("utf-8"))
+            except OSError:
+                if failed is None:
+                    raise
+                failed.append(str(pointer))
+                continue
             installed.append(str(pointer))
     return installed, conflicts
 
@@ -98,15 +106,25 @@ def sync(ctx, skills):
         if owners[0] and wanted.get(row["name"]) != [owners[0]]:
             gone.append(row["name"])
     removed = remove(ctx, gone) if gone else []
-    made, kept = [], []
+    made, kept, failed, missing = [], [], [], []
     existing = {row["name"]: declarer(row["files"][0]) for row in listed(ctx)}
     for name, (owner,) in sorted(wanted.items()):
         if name in existing and existing[name] is None:
             continue        # the user's own request made it
-        installed, conflicts = add(ctx, skills, [name], declared_by=owner)
+        before = len(failed)
+        installed, conflicts = add(ctx, skills, [name], declared_by=owner, failed=failed)
         made += installed
         kept += conflicts
-    return {"made": made, "removed": removed, "kept_user_files": kept, "held": held}
+        if len(failed) > before:
+            missing.append(name)
+    out = {"made": made, "removed": removed, "kept_user_files": kept, "held": held}
+    if failed:
+        out["not_written"] = failed
+        out["tell_user"] = ("These command files could not be written, so the command is not registered there. Tell the user, and "
+                            "ask them to run this once in their own terminal, from the workspace root: `%s skill command add %s`"
+                            % (run_command(ctx), " ".join(missing)))
+    return out
+
 
 
 def set_removed(ctx, names, removed):
