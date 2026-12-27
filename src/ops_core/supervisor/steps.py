@@ -17,7 +17,7 @@ from ops_core.ledger import gate, user_time
 from ops_core.plan import PlanStore, phases, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
-from ops_core.supervisor import completion, means as means_files, rounds
+from ops_core.supervisor import completion, means as means_files, rounds, run_start
 from ops_core.supervisor.service import begin_step, finish_step
 from ops_core.supervisor.skills import check_methods, delivered, internal_skill_names, internal_skill_path, with_methods
 from ops_core.work import record, trace
@@ -34,7 +34,7 @@ def _say(result):
 
 
 def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, reason=None, diagnose=None, means=None,
-          entry=None, compare=False):
+          entry=None, compare=False, requested=None, auto=False, batch=False):
     """Declared? -> the time rule of its kind -> a work record (an open twin is reused). Prints one JSON object.
 
     `retry_of` names a finished work that is tried again: it gets a new work linked to it, with the reason and the attempt
@@ -61,6 +61,15 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
             over = gate.spent(ctx, registry)
             if over:
                 raise ValueError("%s. Tell the user; a limit is changed only by them" % "; ".join(over))
+        if (requested or auto or batch) and kind == "attended":
+            raise ValueError("--requested, --auto and --batch start an autonomous step")
+        if entry and kind != "attended":
+            requested = requested or entry.get("request")
+        if kind != "attended" and not any(s["entrypoint"] == step and s["status"] in record.OPEN_STATUSES
+                                          for s in store.all_states()):        # work that is going on is not asked about again
+            held = run_start.refusal(ctx, step, requested, auto, batch)
+            if held:
+                raise ValueError(held)
         if means:
             if kind == "attended":
                 raise ValueError("--means is for a step that makes a result")
@@ -126,6 +135,11 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
             store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now),
                                    "note": "means declared", "refs": [], "means_paths": list(means)})
     out.update(started=True, work_id=work_id, reused=bool(reused))
+    if kind != "attended" and work_id and not reused:
+        by = "auto" if auto else "batch" if batch else "request"
+        run_start.started(ctx, step, by, requested)
+        if requested:
+            store.append(work_id, {"event_type": "checkpoint", "at": record.iso(ctx.now), "note": "started because the user asked: %s" % requested})
     if kind != "attended" and not tasks:
         note = phases.active_note(ctx)
         if note:
@@ -411,6 +425,10 @@ def end(ctx, registry, step, outcome="completed", reports=(), note=None, work_id
         closed.code = 0
     if code:
         out["messages"].append("accounting incomplete: run `ops step end %s` again to repeat it" % step)
+    if not (code or closed.code) and kind == "attended" and outcome == "completed" and out["work_id"]:
+        waiting = run_start.after_planning(ctx, registry, step, reports)
+        if waiting:
+            out["run_start"] = waiting
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return code or closed.code
 
