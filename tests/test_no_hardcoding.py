@@ -16,6 +16,7 @@ class NoHardcodingTest(unittest.TestCase):
             if path.name == "attached.json":
                 continue  # the local stack registry of an attached checkout; Git ignores it
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                line = line.replace("/etc/ops/", "/etc/")      # the system folder of the batch settings, not a state folder
                 for pat in BANNED[:-1] + [r"\bgoh\b", r"peter"]:
                     if path.name == "README.md" and pat in (r"todo\.md", r"\bops/") and ("ops setup" in line or "./setup" in line):
                         continue  # the public setup command documents its generated workspace paths
@@ -56,6 +57,7 @@ class NoHardcodingTest(unittest.TestCase):
         hits = []
         for path in SRC.rglob("*.py"):
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                line = line.replace("/etc/ops/", "/etc/")      # the system folder of the batch settings, not a state folder
                 for pat in BANNED:
                     relative = path.relative_to(SRC).as_posix()
                     if pat == r"todo\.md" and relative in ("ops_core/plan/view.py", "ops_core/cli.py", "ops_core/supervisor/setup.py"):

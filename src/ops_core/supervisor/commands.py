@@ -19,7 +19,7 @@ from ops_core.plan import PlanStore, phases
 from ops_core.plan.order import readiness
 from ops_core.plan.views import ViewStore
 from ops_core.plan.owner import outside_note, plan_location, PlanConflict, plan_owner, read_plan
-from ops_core.supervisor import entries, rounds, steps
+from ops_core.supervisor import entries, rounds, run_start, steps
 from ops_core.supervisor.service import save_plan_item
 from ops_core.work import record, trace
 from ops_core.work.record import RecordError
@@ -113,6 +113,9 @@ def add_arguments(top):
     p.add_argument("--retry-of", metavar="WORK_ID", help="the finished work this one tries again (the user chose it); needs --reason")
     p.add_argument("--reason", help="why it is tried again and what is different now")
     p.add_argument("--means", action="append", help="file or folder used to make the result (repeat)")
+    p.add_argument("--requested", metavar="WORDS", help="an autonomous step: the user asked for it, in these words")
+    p.add_argument("--auto", action="store_true", help="the waiting time of a shown plan passed")
+    p.add_argument("--batch", action="store_true", help="a batch of the server runs a shown plan")
     p.add_argument("--compare", action="store_true", help="with `talk --diagnose`: also compare ways to fix it; change nothing")
     p.add_argument("--diagnose", nargs="?", const="", metavar="WORK_ID", help="find the cause first: in `talk` to answer why that work failed, "
                    "in an autonomous step to solve the problem")
@@ -147,6 +150,13 @@ def add_arguments(top):
     p.add_argument("--approve", metavar="WORDS", help="the user's own words of approval")
     p.add_argument("--seen", metavar="SHA256", help="the sha256 the shown change had")
 
+    run_cmd = top.add_parser("run", help="a plan that was shown and waits to be started").add_subparsers(dest="run_cmd", required=True)
+    p = run_cmd.add_parser("offer", help="the plan was shown to the user: it waits now; prints what to ask")
+    p.add_argument("--plan", required=True, help="the file of the plan that was shown")
+    p.add_argument("--step", default="work")
+    p = run_cmd.add_parser("cancel", help="the user does not want it started")
+    p.add_argument("--step", default="work")
+    run_cmd.add_parser("show")
     p = top.add_parser("trace", help="which instruction texts a work was given").add_subparsers(dest="trace_cmd", required=True).add_parser("show")
     p.add_argument("work_id", nargs="?")
     p.add_argument("--task", help="every work of this plan item")
@@ -319,7 +329,7 @@ def _project(ctx, registry, args):
                             seen=args.seen, items=items)
         _print(out)
         return 1 if out["refused"] else 0
-    out = phases.summary(ctx, items)
+    out = phases.summary(ctx, items, registry)
     _print(out)
     return 1 if args.project_cmd == "check" and out["errors"] else 0
 
@@ -409,7 +419,8 @@ def _step(ctx, registry, args):
                 entry["skill"]["sha256"] = hashlib.sha256(Path(entry["skill"]["path"]).read_bytes()).hexdigest()
                 entry["request"] = args.request
         return steps.begin(ctx, registry, step, tasks=args.task, title=args.title, mode=mode, entry=entry,
-                           retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose, compare=args.compare, means=args.means)
+                           retry_of=args.retry_of, reason=args.reason, diagnose=args.diagnose, compare=args.compare, requested=args.requested,
+                           auto=args.auto, batch=args.batch, means=args.means)
     if args.step_cmd == "end":
         return steps.end(ctx, registry, args.step, outcome=args.outcome, reports=args.report, note=args.note, work_id=args.work_id,
                          applied=args.applied, not_needed=args.not_needed)
@@ -433,6 +444,14 @@ def run(ctx, registry, args):
                 print("ops: name one work id, or --task", file=sys.stderr)
                 return 2
             _print({"works": trace.show(record.Store(ctx, registry), args.work_id, args.task)})
+            return 0
+        if args.group == "run":
+            if args.run_cmd == "offer":
+                _print(run_start.offer(ctx, args.step, args.plan))
+            elif args.run_cmd == "cancel":
+                _print(run_start.cancel(ctx, args.step))
+            else:
+                _print({"plans": run_start.load(ctx)})
             return 0
         if args.group == "project":
             return _project(ctx, registry, args)

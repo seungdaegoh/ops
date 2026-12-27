@@ -283,7 +283,7 @@ def _print_limits(ctx):
 
 
 def _dispatch(ctx, registry, args, id_factory):
-    if args.group in ("stack", "plugin", "skill", "plan", "step", "project", "trace"):
+    if args.group in ("stack", "plugin", "skill", "plan", "step", "project", "trace", "run"):
         return talk_commands.run(ctx, registry, args)
     if args.group == "work":
         return work.run(ctx, registry, args, id_factory)

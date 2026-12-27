@@ -23,6 +23,7 @@ class Registry:
         self.watched_files = []
         self.status_sections = []
         self.hooks = {}            # event -> [callable]
+        self.open_item_listers = []  # (name, callable (ctx) -> [ids of open items])
         self.task_phases = []      # (name, callable (ctx, task id) -> (project, phase) | None)
         self.start_checks = []     # (name, callable (ctx, task id) -> why not | None)
         self.hook_owners = {}      # hook of a plugin -> its name
@@ -127,6 +128,10 @@ class Registry:
     def add_task_phase(self, resolver):
         """`resolver(ctx, task_id)` returns (project code, phase) for an item of the todo this plugin owns, or None."""
         self.task_phases.append((self.registering or "extension", resolver))
+
+    def add_open_items(self, lister):
+        """`lister(ctx)` returns the ids of the items still open in the todo this plugin owns."""
+        self.open_item_listers.append((self.registering or "extension", lister))
 
     def add_start_check(self, check):
         """`check(ctx, task_id)` returns why work on this item may not start now, or None. It can only refuse."""

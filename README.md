@@ -3,7 +3,7 @@
 A small, dependency-free core for tracking AI-assisted work: **work records**, a **weekly usage ledger**, and a
 **budget gate** that decides whether new work may start. Everything specific to a team or tool is a plug-in.
 
-> Status: `0.1.0.dev4`. The plug-in API is provisional until the first release.
+> Status: `0.1.0.dev5`. The plug-in API is provisional until the first release.
 
 ## Ideas
 
@@ -450,6 +450,27 @@ python -m pytest -q
 
 License: Apache-2.0.
 
+## Asking before a run starts
+
+When a plan was shown, it waits. `ops run offer --plan FILE` records it and prints what to ask; in a declared use case this
+happens when the planning step ends with a report. An autonomous step of a waiting plan starts only on a ground: the user asked
+(`step begin STEP --requested "<words>"`), the waiting time passed (`--auto`), or a server batch runs it (`--batch`).
+`ops run cancel` takes it out of both. A plan that changed after it was shown is not started by itself, and one plan starts once.
+`run_start.auto_after_minutes` in `ops.json` is the waiting time. Ops has no default: without it nothing starts by itself.
+
+## Batch runs on a Linux server (optional)
+
+A Linux administrator can run waiting plans at fixed times. `/etc/ops/batch.json` names the times (default 09:30 and
+22:00), the time zone and the workspaces. Ops only reads this file, to tell the user when a plan without an answer will
+start; it does not start anything itself. The administrator sets up a job under a service account that reads the same
+file; that job is not part of Ops. Create the file only when that job works, and remove it when the job stops. Without the
+file, Ops only asks whether to start now. A workspace with `run_start.auto_after_minutes` uses that wait and shows no batch
+notice.
+
+```json
+{"timezone": "UTC", "times": ["09:30", "22:00"], "workspaces": ["/home/*/ws_ops"]}
+```
+
 ## Project phases (`plan.md`, optional)
 
 `ops project show|check` reads `plan.md` (or `project.plan_file` in `ops.json`): `## Project CODE — name` with `- Status:`,
@@ -458,6 +479,7 @@ project. `ops project set CODE --phase N` shows the one line it would change; `-
 A plugin that owns the todo tells the phase of its items with `registry.add_task_phase`, and may refuse a phase change with
 `registry.add_phase_check`.
 `registry.add_start_check` lets a plugin hold an item of its todo: `check(ctx, task_id)` returns why, or nothing.
+`registry.add_open_items` gives the open items of that todo, so that `project show` counts them by phase: `lister(ctx)` returns ids.
 
 ## Which instructions a work was given
 

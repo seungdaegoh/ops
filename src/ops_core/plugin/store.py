@@ -425,8 +425,8 @@ class PluginStore:
             data["plugins"] = [item for item in data["plugins"] if item["name"] != name]
             self._write(data)
             left = plugin_settings.leftovers(self.ctx.root, entry.get("settings_written"))
-            if remove_settings:
-                plugin_settings.remove(self.ctx.root, list(left))
+            gone = [path for path in left if remove_settings or path in plugin_settings.GOES_WITH_PLUGIN]
+            plugin_settings.remove(self.ctx.root, gone)
         return {"removed_settings" if remove_settings else "settings_left": left}
 
     def restore(self, registry):

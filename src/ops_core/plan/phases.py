@@ -173,12 +173,19 @@ def active_note(ctx):
     return "work on a project names its plan item (--task); current: %s" % ", ".join(rows) if rows else None
 
 
-def summary(ctx, items=()):
+def summary(ctx, items=(), registry=None):
     plan = read(ctx)
     rows = []
     for code, row in sorted(plan["projects"].items()):
         open_items = [item["id"] for item in items if project_mod.item_code(ctx, item) == code
                       and item.get("phase") == row["phase"] and item.get("status") not in ("completed", "cancelled")]
+        for name, lister in (registry.open_item_listers if registry else ()):     # the items of a todo a plugin owns
+            try:
+                owned = lister(ctx)
+            except Exception as exc:  # noqa: BLE001  a list that fails is said, not taken as "nothing open"
+                raise ValueError("plugin %s could not list the open items: %s: %s" % (name, type(exc).__name__, exc))
+            open_items += [task for task in owned if task not in open_items
+                           and phase_of(ctx, registry, task, None) == (code, row["phase"])]
         current = row["phases"].get(row["phase"]) or {}
         rows.append({"code": code, "name": row["name"], "status": row["status"], "phase": row["phase"],
                      "phases": len(row["phases"]), "phase_name": current.get("name", ""),
@@ -227,8 +234,8 @@ def change(ctx, registry, code, phase=None, status=None, approval=None, seen=Non
         lines.insert(row["line"], new + ending)
     out = {"project": code, "file": str(path), "before": old.decode("utf-8") or None, "after": new.decode("utf-8"),
            "sha256": plan["sha256"], "refused": refused, "applied": False,
-           "open_items": summary(ctx, items)["projects"] and next(
-               (p["open_items"] for p in summary(ctx, items)["projects"] if p["code"] == code), [])}
+           "open_items": summary(ctx, items, registry)["projects"] and next(
+               (p["open_items"] for p in summary(ctx, items, registry)["projects"] if p["code"] == code), [])}
     if approval is None or refused:
         return out
     if seen != plan["sha256"]:

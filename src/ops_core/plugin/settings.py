@@ -13,6 +13,7 @@ from ops_core.core.lock import replace_atomic
 from ops_core.ext.registry import CORE_SETTING_KEYS
 
 WEEK_START = ("timezone", "reset")
+GOES_WITH_PLUGIN = ("run_start.auto_after_minutes",)     # it makes runs start by themselves
 _CORE = set(DEFAULTS) | set(CORE_SETTING_KEYS) | {"plan", "project"}
 
 
@@ -28,6 +29,9 @@ def check(value):
         if key in _CORE or "." in key or not isinstance(item, dict):
             raise ValueError("a plugin may bring a settings block of its own, timezone and reset; not %r" % key)
         for name, inner in item.items():
+            if key == "run_start" and (name != "auto_after_minutes" or isinstance(inner, bool)
+                                       or not isinstance(inner, int) or inner < 1):
+                raise ValueError("run_start takes auto_after_minutes, a whole number of 1 or more")
             flat["%s.%s" % (key, name)] = inner
     return flat
 
