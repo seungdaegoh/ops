@@ -55,6 +55,7 @@ def add_direct(store, work_id, now, start, end):
     """Record the skill files of the workspace that a conversation read by itself: no program handed them over. A log that
     cannot be read finds nothing; a tool that keeps no log cannot be checked at all."""
     root = Path(store.ctx.root).resolve()
+    own = Path(__file__).resolve().parents[3] / "skills"      # Core's talk skill: the tool's pointer file asks to read it
     handed = {Path(row["path"]).resolve() for row in rows(store, work_id) + direct(store, work_id)}
     for source in store.registry.conversation_sources:
         reads = getattr(source, "reads", None)
@@ -62,7 +63,7 @@ def add_direct(store, work_id, now, start, end):
             continue
         for text in reads(store.ctx, work_id, start, end):
             path = (root / text).resolve()
-            if path in handed or not path.is_file() or root not in path.parents:
+            if path in handed or not path.is_file() or root not in path.parents or own in path.parents:
                 continue
             if {".claude", ".agents"} & set(path.relative_to(root).parts):     # the pointer files of the agent tools
                 continue
