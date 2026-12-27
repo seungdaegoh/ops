@@ -46,6 +46,15 @@ class SettingsTest(PluginCase):
             bad = make_plugin(self.root / ("bad-" + key), "bad", steps=("work",), settings={key: {"a": 1}})
             self.assertNotEqual(self.cli("plugin", "inspect", str(bad)).returncode, 0, key)
 
+    def test_a_work_id_alias_can_be_brought_and_nothing_else_of_work(self):
+        folder = make_plugin(self.root / "alias-kit", "alias-kit", steps=("work",),
+                             settings={"work": {"exec_env_aliases": ["DEMO_WORK_ID"]}})
+        self.add(folder)
+        self.assertEqual(self.on_disk()["work"], {"exec_env_aliases": ["DEMO_WORK_ID"]})
+        for number, value in enumerate(({"exec_env_aliases": ["PATH"]}, {"exec_env_aliases": "DEMO_WORK_ID"}, {"other": 1})):
+            bad = make_plugin(self.root / ("bad-alias-%d" % number), "bad", steps=("work",), settings={"work": value})
+            self.assertNotEqual(self.cli("plugin", "inspect", str(bad)).returncode, 0, value)
+
     def test_checkup_says_where_a_plugin_setting_goes(self):
         folder = make_plugin(self.root / "block-kit", "block-kit", steps=("work",),
                              module="def register(registry):\n    registry.add_config_block('block_kit', {'balance': None})\n")

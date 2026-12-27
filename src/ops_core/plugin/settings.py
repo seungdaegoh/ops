@@ -1,10 +1,11 @@
 """Default settings a plugin brings (`settings` in plugin.json): shown at inspect, written into `ops.json` only on approval.
 
-A plugin may bring a block of its own and the week start (`timezone`, `reset`); no other setting of Core. A value that is already
-there is never replaced unless the user chose the plugin's for that key.
+A plugin may bring a block of its own, the week start (`timezone`, `reset`) and more names for the work id that `work exec`
+hands to a tool (`work.exec_env_aliases`, names ending in `_WORK_ID`); no other setting of Core. A value that is already there is never replaced unless the user chose the plugin's for that key.
 """
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from ops_core.ext.registry import CORE_SETTING_KEYS
 WEEK_START = ("timezone", "reset")
 GOES_WITH_PLUGIN = ("run_start.auto_after_minutes",)     # it makes runs start by themselves
 _CORE = set(DEFAULTS) | set(CORE_SETTING_KEYS) | {"plan", "project"}
+_ALIAS = re.compile(r"[A-Z][A-Z0-9_]*_WORK_ID")       # a narrow form: it must not replace PATH and the like
 
 
 def check(value):
@@ -26,8 +28,14 @@ def check(value):
         if key in WEEK_START:
             flat[key] = item
             continue
+        if key == "work":
+            names = item.get("exec_env_aliases") if isinstance(item, dict) and list(item) == ["exec_env_aliases"] else None
+            if not isinstance(names, list) or not all(isinstance(n, str) and _ALIAS.fullmatch(n) for n in names):
+                raise ValueError("work takes only exec_env_aliases, a list of names that end in _WORK_ID")
+            flat["work.exec_env_aliases"] = names
+            continue
         if key in _CORE or "." in key or not isinstance(item, dict):
-            raise ValueError("a plugin may bring a settings block of its own, timezone and reset; not %r" % key)
+            raise ValueError("a plugin may bring a settings block of its own, timezone, reset and work.exec_env_aliases; not %r" % key)
         for name, inner in item.items():
             if key == "run_start" and (name != "auto_after_minutes" or isinstance(inner, bool)
                                        or not isinstance(inner, int) or inner < 1):
