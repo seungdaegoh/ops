@@ -12,7 +12,7 @@ from uuid import uuid4
 from ops_core.ext.roles import PROCEDURES
 from ops_core.ledger import gate
 from ops_core.supervisor import rounds, skills
-from ops_core.work import record
+from ops_core.work import record, trace
 
 SIDES = ("core", "extension")
 
@@ -212,6 +212,8 @@ def run(ctx, registry, args):
         state = _save(ctx, store, state, "role code started", role_dispatch=dict(ticket, running_code=True))
         request = dict(point="role", work_id=args.work_id, step=step, role=method["role"],
                        procedure=args.procedure, input=args.input, dispatch_id=ticket["dispatch_id"])
+        note = trace.caller(store, args.work_id, ctx.now)
+        note(method["plugin"], "role", "started")      # unwritable record: the code does not run
         try:
             answer = rounds._call(rounds.timeout_of(ctx), handler, ctx, request)
             if not isinstance(answer, dict) or not answer:
@@ -219,7 +221,9 @@ def run(ctx, registry, args):
             ticket["code_result"] = json.loads(json.dumps(answer, allow_nan=False))
             jobs["extension"]["code_result"] = ticket["code_result"]
         except Exception as exc:
+            note(method["plugin"], "role", "timeout" if isinstance(exc, rounds.CheckTimeout) else "failed")
             _save(ctx, store, state, "role code failed", role_result=_result(ticket, error=str(exc), code_started=True))
             raise ValueError("role code failed: %s" % exc) from exc
+        note(method["plugin"], "role", "ok")
     _save(ctx, store, state, "role dispatched", role_dispatch=ticket)
     return {"dispatch_id": ticket["dispatch_id"], "jobs": jobs, "isolation_required": args.option == 2}

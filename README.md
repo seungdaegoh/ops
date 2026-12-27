@@ -500,6 +500,7 @@ A plugin that owns the todo tells the phase of its items with `registry.add_task
 
 `ops trace show <work_id>` (or `--task <id>`) lists the name, path and hash of each instruction text the program handed to a work:
 the Core procedure, plugin skills, the skill a declared word chose, and a stack skill read with `skill show <name> --work <id>`.
+Role code is listed with the other plugin calls, with `ok`, `failed` or `timeout`.
 It records what was handed over, not that it was followed.
 
 A `SKILL.md` of the workspace that a conversation read by itself, without one of these, is listed apart as `not_through_ops`
