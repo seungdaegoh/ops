@@ -41,6 +41,15 @@ class EntriesTest(EntriesCase):
         super().setUp()
         self.assertEqual(self.cli("setup").returncode, 0)
 
+    def test_a_step_begun_by_its_name_records_the_same_skill(self):
+        self.library("demo-think", "demo-run")
+        self.add(self.kit())
+        for step in ("demo-think", "demo-run"):
+            work = self.ok("step", "begin", step)["work_id"]
+            rows = self.ok("trace", "show", work)["works"][0]["instructions"]
+            self.assertIn((step, "demo-kit"), [(row["name"], row["from"]) for row in rows])
+            self.ok("step", "end", step, "--outcome", "abandoned")
+
     def test_a_declared_word_starts_that_step_only_when_it_is_the_request(self):
         self.assertEqual(self.begin("think")["step"], "talk")       # nothing declares it yet
         self.library("demo-think", "demo-run")

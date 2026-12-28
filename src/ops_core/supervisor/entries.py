@@ -56,6 +56,22 @@ def _typed(ctx, text):
     return None
 
 
+def step_skills(registry, step):
+    """(plugin, attached skill) for a plugin's step: the skill its words name, or the one of its command of the same name."""
+    found = []
+    for plugin in registry.plugins:
+        if step not in (plugin.get("steps") or []):
+            continue
+        names = {row.get("skill") or row["step"] for row in plugin.get("entries") or [] if row["step"] == step}
+        if step in (plugin.get("commands") or []):
+            names.add(step)
+        for name in sorted(names):
+            skills = [item for item in list_attached_skills(registry) if item["name"] == name]
+            if len(skills) == 1:
+                found.append((plugin["name"], {"name": name, "path": skills[0]["path"]}))
+    return found
+
+
 def resolve(ctx, registry, request):
     """{"kind": "none" | "candidate" | "conflict" | "broken" | "missing" | "entry", ...}"""
     table = declared(ctx)

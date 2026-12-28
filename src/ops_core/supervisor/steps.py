@@ -17,7 +17,7 @@ from ops_core.ledger import gate, user_time
 from ops_core.plan import PlanStore, phases, project, sync_view
 from ops_core.plan.order import waiting_reasons
 from ops_core.plan.owner import plan_owner
-from ops_core.supervisor import completion, means as means_files, rounds, run_limit, run_start
+from ops_core.supervisor import completion, entries, means as means_files, rounds, run_limit, run_start
 from ops_core.supervisor.service import begin_step, finish_step
 from ops_core.supervisor.skills import check_methods, delivered, internal_skill_names, internal_skill_path, with_methods
 from ops_core.work import record, trace
@@ -213,6 +213,9 @@ def begin(ctx, registry, step, tasks=(), title=None, mode=None, retry_of=None, r
                 handed.append(trace.row("core", procedure, internal_skill_path(procedure), round_no=out.get("round")))
         if entry and entry["kind"] == "entry":
             handed.append(trace.row("stack", entry["skill"]["name"], entry["skill"]["path"], origin=entry["plugin"]))
+        else:       # begun by its name, not by the user's word: the same skill is handed over
+            handed += [trace.row("stack", skill["name"], skill["path"], origin=plugin)
+                       for plugin, skill in entries.step_skills(registry, step)]
         for item in handed:
             trace.add(store, work_id, ctx.now, item)
         if kind == "autonomous" and not out.get("reused"):
