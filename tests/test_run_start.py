@@ -39,6 +39,24 @@ class RunStartTest(PluginCase):
         self.ok("run", "cancel")
         self.assertIn("no plan", self.cli("step", "begin", "work", "--auto").stderr)
 
+    def test_a_plan_shown_for_two_steps_is_answered_once(self):
+        self.configure(run_start={"auto_after_minutes": 1})
+        (self.root / "other.md").write_text("another plan", encoding="utf-8")
+        for answer in ("started", "canceled"):
+            with self.subTest(answer):
+                self.ok("run", "offer", "--step", "run-tasks", "--plan", "plan-note.md")
+                self.ok("run", "offer", "--step", "review", "--plan", "other.md")
+                self.ok("run", "offer", "--plan", "plan-note.md")
+                if answer == "started":
+                    self.ok("step", "begin", "work", "--requested", "start now")
+                else:
+                    self.ok("run", "cancel")
+                plans = self.ok("run", "show")["plans"]
+                self.assertEqual((plans["run-tasks"]["state"], plans["review"]["state"]), (answer, "waiting"))
+                later = self.at("2099-01-01T00:00:00+00:00")
+                self.assertIn("no plan", run_start.refusal(later, "run-tasks", auto=True))
+                self.assertIsNone(run_start.refusal(later, "review", auto=True))      # a different plan still waits
+
     def test_the_waiting_time_and_a_changed_plan(self):
         self.configure(run_start={"auto_after_minutes": 20}, timezone="Asia/Taipei")
         out = run_start.offer(self.at("2026-12-27T14:15:00+08:00"), "work", "plan-note.md")
