@@ -3,6 +3,7 @@ it is reported, and the same event ids are recorded again after recovery without
 from datetime import timedelta
 
 from ops_core.ledger import ledger as led
+from ops_core.work import connections
 
 
 def sync(ctx, registry, lookback_days=8):
@@ -30,7 +31,8 @@ def sync(ctx, registry, lookback_days=8):
             entry.update(ok=False, error="%s: %s" % (type(e).__name__, e))
         report.append(entry)
     _remember(ctx, report)
-    registry.emit("ledger.synced", ctx, {"report": report})
+    registry.emit("ledger.synced", ctx, {"report": report},
+                  note=lambda owner, event, state: connections.note(ctx, "hook", "plugin", owner, event=event, state=state))
     return ledger, report
 
 

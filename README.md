@@ -503,6 +503,9 @@ the Core procedure, plugin skills, the skill a declared word chose, and a stack 
 Role code is listed with the other plugin calls, with `ok`, `failed` or `timeout`.
 It records what was handed over, not that it was followed.
 
+`ops trace connections` lists every stack and plugin that was attached, approved, updated or removed, with the versions or digests
+before and after, and the plugin hooks called outside any work. A work started by `work exec` also keeps the command's name and exit code.
+
 A `SKILL.md` of the workspace that a conversation read by itself, without one of these, is listed apart as `not_through_ops`
 when the work ends. It is found in the conversation logs of Claude and Codex (`conversation_logs` extension) that name the
 work, from reading tool calls only, and Core's own `talk` skill is not listed. A tool that keeps no such log cannot be checked, and nothing is blocked by it.

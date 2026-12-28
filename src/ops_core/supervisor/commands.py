@@ -21,7 +21,7 @@ from ops_core.plan.views import ViewStore
 from ops_core.plan.owner import outside_note, plan_location, PlanConflict, plan_owner, read_plan
 from ops_core.supervisor import entries, rounds, run_start, steps
 from ops_core.supervisor.service import save_plan_item
-from ops_core.work import record, trace
+from ops_core.work import connections, record, trace
 from ops_core.work.record import RecordError
 from ops_core.supervisor.skills import internal_skill_names, internal_skill_summary, list_attached_skills, read_internal_skill
 from ops_core.supervisor import tool_commands
@@ -157,7 +157,9 @@ def add_arguments(top):
     p = run_cmd.add_parser("cancel", help="the user does not want it started")
     p.add_argument("--step", default="work")
     run_cmd.add_parser("show")
-    p = top.add_parser("trace", help="which instruction texts a work was given").add_subparsers(dest="trace_cmd", required=True).add_parser("show")
+    traces = top.add_parser("trace", help="which instruction texts a work was given").add_subparsers(dest="trace_cmd", required=True)
+    traces.add_parser("connections", help="what was connected, updated and removed, and hook calls outside any work")
+    p = traces.add_parser("show")
     p.add_argument("work_id", nargs="?")
     p.add_argument("--task", help="every work of this plan item")
 
@@ -461,6 +463,9 @@ def run(ctx, registry, args):
             return _skill(ctx, registry, args)
         if args.group == "plugin":
             return _plugin(ctx, args)
+        if args.group == "trace" and args.trace_cmd == "connections":
+            _print({"connections": connections.rows(ctx)})
+            return 0
         if args.group == "trace":
             if bool(args.work_id) == bool(args.task):
                 print("ops: name one work id, or --task", file=sys.stderr)

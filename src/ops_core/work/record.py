@@ -586,6 +586,19 @@ def cmd_finish(store, args, at):
     return code
 
 
+def command_name(command):
+    """The program and its sub-commands, for the record. Stops before options and code, which may hold a prompt or a secret."""
+    found = [os.path.basename(command[0])]
+    for word in command[1:4]:
+        if word == "-m" and len(found) == 1:
+            found.append(word)
+        elif word.startswith("-") or not re.fullmatch(r"[A-Za-z0-9_.-]+", os.path.basename(word)):
+            break
+        else:
+            found.append(os.path.basename(word))
+    return found
+
+
 def cmd_exec(store, args, at):
     command = list(getattr(args, "command", None) or [])
     if not command:
@@ -613,6 +626,8 @@ def cmd_exec(store, args, at):
         if work_id:
             try:
                 end = store.clock() if store.clock else max(at, datetime.now(at.tzinfo))   # the command took real time
+                store.append(work_id, {"event_type": "checkpoint", "at": iso(end), "note": "external command ended",
+                                       "external": {"command": command_name(command), "exit_code": rc}})
                 cmd_finish(store, argparse_ns(work_id=work_id, outcome="completed" if rc == 0 else "failed", report=[], note=""), end)
             except (RecordError, OSError) as exc:
                 print("work: %s not finished (%s)" % (work_id, exc), file=sys.stderr)

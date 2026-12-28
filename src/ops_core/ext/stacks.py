@@ -14,6 +14,7 @@ from ops_core.core.lock import lock_exclusive, replace_atomic, unlock
 from ops_core.ext.api import API_VERSION
 from ops_core.ext.registry import CORE_SETTING_KEYS
 from ops_core.plan import owner as plan_owner_mod
+from ops_core.work import connections
 
 _SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv", "build", "dist", "reports"}
 _MAX_DEPTH = 8
@@ -387,6 +388,7 @@ class StackStore:
                 raise KeyError("unknown stack: %s" % name)
             stack["enabled"] = bool(enabled)
             self._write(data)
+            connections.note(self.ctx, "enable" if enabled else "disable", "stack", name)
             return dict(stack)
 
     def list(self):
@@ -468,6 +470,8 @@ class StackStore:
             data["stacks"].append(summary)
             self._name_skills(data["stacks"])
             self._write(data)
+        connections.note(self.ctx, "attach", "stack", summary["name"], after=summary["code_sha256"],
+                         approval="code approved" if summary["code_enabled"] else "documents only")
         if registry is not None:
             self.register(summary, registry)
         return summary
@@ -561,6 +565,7 @@ class StackStore:
             data["stacks"] = [item for item in data["stacks"] if item["name"] != name]
             self._name_skills(data["stacks"])
             self._write(data)
+            connections.note(self.ctx, "detach", "stack", name, before=stack.get("code_sha256"))
             return None if stack.get("declared") else self._drop_declaration(stack)
 
     def approve_code(self, name, reviewed_sha256):
@@ -573,14 +578,16 @@ class StackStore:
             current = summary["code_sha256"]
             if not current or current != reviewed_sha256:
                 raise ValueError("reviewed code digest does not match the current stack")
+            before = stack.get("approved_code_sha256")
             stack.update(code_sha256=current, approved_code_sha256=current, code_enabled=True,
                          module=summary["module"], code_files=summary["code_files"])
             self._write(data)
+            connections.note(self.ctx, "approve", "stack", name, before=before, after=current, approval="code approved")
             return dict(stack)
 
     def sync(self):
         """Refresh document hashes and disable code whose approved digest changed."""
-        warnings = []
+        warnings, changed = [], []
         with self._locked() as data:
             for stack in data["stacks"]:
                 try:
@@ -600,12 +607,15 @@ class StackStore:
                         self._drop_declaration(stack)
                 else:
                     self._write_declaration(stack)
+                changed.append((stack["name"], stack.get("code_sha256"), summary["code_sha256"]))
                 if summary["code_sha256"] != stack.get("code_sha256"):
                     stack["code_sha256"] = summary["code_sha256"]
                     stack["code_enabled"] = False
                     warnings.append("stack %s code changed; code is disabled until reviewed again" % stack["name"])
             self._name_skills(data["stacks"])
             self._write(data)
+        for name, before, after in changed:
+            connections.note(self.ctx, "sync", "stack", name, before=before, after=after)
         return warnings
 
     def _write(self, data):

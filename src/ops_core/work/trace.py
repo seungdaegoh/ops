@@ -115,4 +115,5 @@ def show(store, work_id=None, task=None):
         states = sorted((s for s in store.all_states() if task in s["task_ids"]), key=lambda s: (s["started_at"], s["work_id"]))
     return [{"work_id": s["work_id"], "step": s["entrypoint"], "title": s.get("title") or "", "status": s["status"],
              "instructions": rows(store, s["work_id"]), "calls": calls(store, s["work_id"]), "roles": roles(store, s["work_id"]),
-             "not_through_ops": direct(store, s["work_id"])} for s in states]
+             "not_through_ops": direct(store, s["work_id"]),
+             "commands": [e["external"] for e in store.read_events(s["work_id"]) if e.get("external")]} for s in states]

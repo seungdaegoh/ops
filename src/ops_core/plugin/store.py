@@ -29,6 +29,7 @@ from ops_core.ext.registry import STAGE_POINTS, Registry
 from ops_core.ext.stacks import StackStore, _name, _skill_name, _version_key
 from ops_core.plugin import settings as plugin_settings, skill_check, updates
 from ops_core.plan import owner as plan_owner_mod
+from ops_core.work import connections
 
 DECLARATION = "plugin.json"
 _KEYS = {"name", "version", "api_version", "module", "code", "skills", "steps", "points", "plan_source", "requires", "skill_format",
@@ -326,6 +327,9 @@ class PluginStore:
                                settings=sorted(plugin_settings.check(summary["settings"])),
                                follow=dict(entry["follow"], commit=commit))
                     self._write(data)
+                    connections.note(self.ctx, "update", "plugin", entry["name"], before=entry.get("version"), after=summary["version"],
+                                     before_sha256=entry["sha256"], after_sha256=summary["sha256"], commit=commit,
+                                     approval="the user's standing approval of updates")
 
     def list(self):
         rows = []
@@ -408,6 +412,9 @@ class PluginStore:
             if written:
                 entry["settings_written"] = dict(entry.get("settings_written") or {}, **written)
                 self._write(data)
+            connections.note(self.ctx, "add", "plugin", name, before=(prior or {}).get("version"), after=entry["version"],
+                             before_sha256=(prior or {}).get("sha256"), after_sha256=entry["sha256"], approval="the digest the user approved",
+                             follows_updates=bool(entry.get("follow")) or None, plan_handed_over=True if claim else None)
         return entry
 
     def remove(self, name, keep_plan=False, remove_settings=False):
@@ -427,6 +434,8 @@ class PluginStore:
             left = plugin_settings.leftovers(self.ctx.root, entry.get("settings_written"))
             gone = [path for path in left if remove_settings or path in plugin_settings.GOES_WITH_PLUGIN]
             plugin_settings.remove(self.ctx.root, gone)
+            connections.note(self.ctx, "remove", "plugin", name, before=entry.get("version"), before_sha256=entry.get("sha256"),
+                             plan_returned=True if written is not None and not keep_plan else None)
         return {"removed_settings" if remove_settings else "settings_left": left}
 
     def restore(self, registry):
