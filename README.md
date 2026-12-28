@@ -172,7 +172,8 @@ agent's own verdict: Core keeps the order and the record, it cannot tell whether
 A step that improves how a result is made can declare those files with `step begin ... --means <path>` (repeatable). Core
 copies and hashes them in every round, says when they did not change since the last failed round, and
 `step restore-means <step>` puts back the copies of the best-scored round. A check that does not finish within
-`check_timeout_seconds` (default 600) is recorded as a fail.
+`check_timeout_seconds` (default 600) is recorded as a fail. The same limit holds for a plugin's other code and its hooks; a hook
+past it is recorded as `timeout` and reported as a warning, and the command goes on.
 
 #### A problem to explain or to solve
 

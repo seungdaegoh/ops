@@ -38,7 +38,7 @@ def sync(ctx, registry, lookback_days=8):
 def _hook_note(ctx, report):
     """A sync runs with almost every command, so a hook call is kept only when it failed or there was new usage."""
     def note(owner, event, state):
-        if state == "failed" or (state == "ok" and any(entry.get("recorded") for entry in report)):
+        if state in ("failed", "timeout") or (state == "ok" and any(entry.get("recorded") for entry in report)):
             connections.note(ctx, "hook", "plugin", owner, event=event, state=state)
     return note
 

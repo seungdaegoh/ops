@@ -1,6 +1,7 @@
 """Where plug-ins attach. Core only reads from it; it never imports a plug-in."""
 
 
+from ops_core.core import limit
 from ops_core.ext.api import Cycle, Step
 
 # Core's own use case: the entry skill `talk` (a person is present) hands a plan item to `work` (the AI alone). The names are
@@ -183,16 +184,17 @@ class Registry:
                 raise ValueError("plan check %s failed (%s: %s); the item was not saved" % (name, type(exc).__name__, exc)) from None
 
     def emit(self, event, ctx, payload=None, note=None):
-        """Call every hook of `event`. A failing hook is reported as a warning and never stops the caller.
+        """Call every hook of `event`. A failing hook, or one past the time limit of extension code (`check_timeout_seconds`), is
+        reported as a warning and never stops the caller.
         Returns how many hooks failed, so a caller whose step is *required* can decide to repeat it later."""
         failed = 0
         for callback in self.hooks.get(event, []):
             owner, state = self.hook_owners.get(callback), "ok"
             self._note(note, owner, event, "started")
             try:
-                callback(event, ctx, dict(payload or {}))
+                limit.call(limit.timeout_of(ctx), callback, event, ctx, dict(payload or {}))
             except Exception as e:  # noqa: BLE001  plug-in code must not break accounting
-                failed, state = failed + 1, "failed"
+                failed, state = failed + 1, "timeout" if isinstance(e, limit.CheckTimeout) else "failed"
                 self.warnings.append("hook %s failed on %s: %s: %s" % (getattr(callback, "__name__", callback), event, type(e).__name__, e))
             self._note(note, owner, event, state)
         return failed

@@ -56,6 +56,20 @@ class TraceTest(PluginCase):
         self.assertIn(("hook-kit", "work.finished", "ok"), [(c["plugin"], c["point"], c["state"]) for c in shown["calls"]])
         self.assertEqual(shown["status"], "failed")
 
+    def test_a_hook_past_the_time_limit_is_left_behind_and_recorded(self):
+        self.settings["check_timeout_seconds"] = 1
+        folder = make_plugin(self.root / "slow-kit", "slow-kit", steps=("work",), module=(
+            "import time\n"
+            "def done(event, ctx, payload):\n    time.sleep(30)\n"
+            "def register(registry):\n    registry.on('work.finished', done)\n"))
+        self.add(folder)
+        work = self.ok("step", "begin", "work")["work_id"]
+        ended = self.cli("step", "end", "work", "--outcome", "failed", "--note", "x")
+        self.assertIn("did not finish within 1 seconds", ended.stderr)
+        shown = self.ok("trace", "show", work)["works"][0]
+        self.assertIn(("slow-kit", "work.finished", "timeout"), [(c["plugin"], c["point"], c["state"]) for c in shown["calls"]])
+        self.assertEqual(shown["status"], "failed")
+
     def test_a_marked_work_without_a_record_is_not_completed(self):
         work = self.ok("step", "begin", "work")["work_id"]
         log = next(self.root.rglob(work + "/events.jsonl"))

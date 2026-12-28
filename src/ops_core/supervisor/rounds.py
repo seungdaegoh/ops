@@ -8,13 +8,12 @@ end the work.
 Exit codes: 0 passed, 1 not passed (do what `next` says) or a plugin is broken, 2 usage error, 3 the rounds or the AI
 budget are used up (close the work as failed).
 """
-import contextlib
 import hashlib
 import json
 import sys
-import threading
 from pathlib import Path
 
+from ops_core.core.limit import CheckTimeout, TIMEOUT_SECONDS, call as _call, timeout_of
 from ops_core.core.files import iter_files
 from ops_core.ext.roles import applies
 from ops_core.ledger import gate, user_time
@@ -29,7 +28,6 @@ from ops_core.work import record, trace
 CRITERIA = ("met", "unmet")
 CAUSES = ("clear", "unknown")
 STATUSES = ("pass", "fail", "need_agent")
-TIMEOUT_SECONDS = 600      # settings: check_timeout_seconds
 
 
 # ---------------------------------------------------------------- what the record says
@@ -195,38 +193,6 @@ def _checked(answer):
         if answer.get(key) is not None and not isinstance(answer[key], str):
             raise ValueError("%s must be text" % key)
     return {key: answer[key] for key in ("status", "score", "message", "instructions", "result_file") if answer.get(key) is not None}
-
-
-class CheckTimeout(Exception):
-    """Extension code did not come back in time; it is left running in a thread that ends with the process."""
-
-
-def timeout_of(ctx):
-    value = ctx.config.get("check_timeout_seconds", TIMEOUT_SECONDS)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        raise ValueError("check_timeout_seconds must be a positive number")
-    return value
-
-
-def _call(timeout, handler, *args):
-    """Run extension code with a time limit; what it prints must not end up inside the JSON answer of the command."""
-    box = {}
-
-    def run():
-        try:
-            box["answer"] = handler(*args)
-        except BaseException as exc:  # noqa: BLE001  also SystemExit: it must not end the command silently
-            box["error"] = exc if isinstance(exc, Exception) else RuntimeError("%s: %s" % (type(exc).__name__, exc))
-
-    with contextlib.redirect_stdout(sys.stderr):
-        thread = threading.Thread(target=run, daemon=True)
-        thread.start()
-        thread.join(timeout)
-    if thread.is_alive():
-        raise CheckTimeout("did not finish within %g seconds" % timeout)
-    if "error" in box:
-        raise box["error"]
-    return box["answer"]
 
 
 def _result_hash(ctx, result):
