@@ -121,11 +121,20 @@ def offer(ctx, step, plan=None):
     return out
 
 
+def _settle_others(plans, step, state):
+    """The same plan may wait under more than one step. Once one of them is answered, none of the others waits."""
+    plan = plans[step]["plan"]
+    for name, entry in plans.items():
+        if plan and name != step and entry["plan"] == plan and entry["state"] == "waiting":
+            entry.update(state=state, with_step=step)
+
+
 def cancel(ctx, step):
     plans = load(ctx)
     if plans.get(step, {}).get("state") != "waiting":
         raise ValueError("no plan of step %r is waiting" % step)
     plans[step]["state"] = "canceled"
+    _settle_others(plans, step, "canceled")
     _save(ctx, plans)
     return {"step": step, "state": "canceled"}
 
@@ -168,6 +177,7 @@ def started(ctx, step, by, words=None):
     entry.update(state="started", by=by, started_at=ctx.now.isoformat())
     if words:
         entry["words"] = words
+    _settle_others(plans, step, "started")
     _save(ctx, plans)
 
 
