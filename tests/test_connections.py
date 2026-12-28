@@ -22,7 +22,7 @@ class ConnectionsTest(PluginCase):
                      ("sync",), ("detach", "library")):
             self.ok("stack", *args) if args[0] != "sync" else self.assertEqual(self.cli("stack", *args).returncode, 0)
         plugin = make_plugin(self.root / "hook-kit", "hook-kit", steps=("work",), module=(
-            "def done(event, ctx, payload):\n    pass\n"
+            "def done(event, ctx, payload):\n    raise RuntimeError('boom')\n"
             "def register(registry):\n    registry.on('ledger.synced', done)\n"))
         self.add(plugin)
         self.assertEqual(self.cli("ledger", "sync").returncode, 0)
@@ -32,7 +32,7 @@ class ConnectionsTest(PluginCase):
                          [("stack", action, "library") for action in ("attach", "disable", "enable", "sync", "detach")])
         self.assertEqual([row[1] for row in seen if row[0] == "plugin" and row[1] != "hook"], ["add", "remove"])
         hooks = [row for row in self.ok("trace", "connections")["connections"] if row["action"] == "hook"]
-        self.assertEqual([row["state"] for row in hooks[:2]], ["started", "ok"])
+        self.assertEqual({row["state"] for row in hooks}, {"failed"})
 
     def test_an_external_command_leaves_its_name_and_exit_code_and_no_code_or_prompt(self):
         done = self.cli("work", "exec", "work", "--", sys.executable, "-c", "raise SystemExit(3)  # SECRET")

@@ -31,9 +31,16 @@ def sync(ctx, registry, lookback_days=8):
             entry.update(ok=False, error="%s: %s" % (type(e).__name__, e))
         report.append(entry)
     _remember(ctx, report)
-    registry.emit("ledger.synced", ctx, {"report": report},
-                  note=lambda owner, event, state: connections.note(ctx, "hook", "plugin", owner, event=event, state=state))
+    registry.emit("ledger.synced", ctx, {"report": report}, note=_hook_note(ctx, report))
     return ledger, report
+
+
+def _hook_note(ctx, report):
+    """A sync runs with almost every command, so a hook call is kept only when it failed or there was new usage."""
+    def note(owner, event, state):
+        if state == "failed" or (state == "ok" and any(entry.get("recorded") for entry in report)):
+            connections.note(ctx, "hook", "plugin", owner, event=event, state=state)
+    return note
 
 
 def _remember(ctx, report):
