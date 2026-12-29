@@ -93,6 +93,8 @@ class ReaderSource:
             event.update(cache_read_tokens=turn.cache_read, tool=turn.tool)
             if turn.model:
                 event["model"] = turn.model
+            if turn.cwt is not None:     # worked out once, here: a later price change does not rewrite it
+                event.update(cwt=round(turn.cwt), cwt_unknown_tokens=turn.cwt_unknown)
             known.add(turn.id)
             events.append(event)
         return CollectResult(events=events, ok=not problems, last_success=None if problems else ctx.now,

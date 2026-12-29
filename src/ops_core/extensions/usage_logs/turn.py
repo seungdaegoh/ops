@@ -20,6 +20,8 @@ class Turn:
     model: Optional[str] = None
     tokens: Optional[int] = None      # None = the tool recorded no token number
     cache_read: int = 0
+    cwt: Optional[float] = None       # cost-weighted tokens of the responses whose model has weights
+    cwt_unknown: int = 0              # tokens of the responses whose model has none
     wide_chars: int = 0               # Hangul, Han, Kana: about one token each
     narrow_chars: int = 0             # everything else: about four per token
     waits: List[tuple] = field(default_factory=list)   # the person was answering a question

@@ -69,6 +69,25 @@ class UsageLogsTest(unittest.TestCase):
         ledger = next(self.root.rglob("budget-ledger.json"))
         return {e["id"]: e for e in json.loads(ledger.read_text())["events"]}
 
+    def test_cwt_weighs_each_model_and_says_what_it_cannot(self):
+        def reply(mid, when, model, usage):
+            row = answer(mid, when, usage)
+            row["message"]["model"] = model
+            return row
+
+        usage = {"input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 2000,
+                 "cache_creation_input_tokens": 400, "cache_creation": {"ephemeral_1h_input_tokens": 100}}
+        lines(self.claude / "s.jsonl", [
+            prompt("p1", at(90)), reply("a1", at(89), "claude-sonnet-5-6[1m]", usage),
+            reply("a2", at(88), "claude-haiku-5-5", {"input_tokens": 1000, "output_tokens": 100}),
+            reply("a3", at(87), "m1", {"input_tokens": 500, "output_tokens": 0})])
+        status, _ = self.sync()
+        event = self.events()["turn:p1"]
+        # sonnet: 1000 + 300*1.25 + 100*2 + 2000*0.05 + 200*5 = 2675; haiku: 1000*0.05 + 100*0.25 = 75
+        self.assertEqual((event["cwt"], event["cwt_unknown_tokens"], event["tokens"]), (2750, 500, 3200))
+        self.assertEqual(status["usage"]["cwt"], 2750)
+        self.assertEqual(status["usage"]["summary"], "3K / CWT 3K (unknown for 500 tokens)")
+
     def claude_session(self):
         usage = {"input_tokens": 1000, "cache_creation_input_tokens": 0, "output_tokens": 200, "cache_read_input_tokens": 50}
         lines(self.claude / "s.jsonl", [

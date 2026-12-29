@@ -359,6 +359,11 @@ the last 30 days. `status` shows the estimated share and the totals by tool and 
 reported as `ok: false`, never estimated over. An estimate from characters does not see hidden instructions or reasoning
 tokens, so it can be low.
 
+`status` also shows CWT (cost-weighted tokens) beside the tokens: each response's input, cache writes, cache reads and output
+times the weights of its model (`extensions/usage_logs/cwt_weights.json`, with the date the prices were checked), where one
+`claude-sonnet-5-6` input token is 1. Cache reads are in CWT but not in the token total, so CWT can be the larger number. A model
+without weights is shown as unknown. CWT is for information: limits stay in tokens and time.
+
 For another tool or script, write one line per finished turn to the inbox:
 
 ```json

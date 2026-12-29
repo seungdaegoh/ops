@@ -97,10 +97,17 @@ def _short(tokens):
 def _usage(ledger):
     """This week's collected tokens by tool and model, and how much of them is an estimate."""
     by_tool, by_model, total, estimated, empty = {}, {}, 0, 0, 0
+    cwt_by_model, cwt, unknown = {}, 0, 0
     for event in ledger.get("events", []):
         tool = event.get("tool")
         tokens = event["tokens"] if event.get("tokens_known", True) else 0
         total += tokens
+        weighted = event.get("cwt")
+        unknown += tokens if weighted is None else event.get("cwt_unknown_tokens", 0)
+        if weighted is not None:
+            cwt += weighted
+            name = event.get("model") or "unknown"
+            cwt_by_model[name] = cwt_by_model.get(name, 0) + weighted
         basis = str(event.get("basis") or "")
         estimated += tokens if basis.startswith("estimated_") else 0
         empty += basis == "estimated_none"
@@ -110,8 +117,12 @@ def _usage(ledger):
             by_model[model] = by_model.get(model, 0) + tokens
     share = round(100 * estimated / total) if total else 0
     summary = _short(total) + (" (about %d%% estimated)" % share if estimated else "")
+    if cwt_by_model:
+        summary += " / CWT " + _short(cwt) + (" (unknown for %s tokens)" % _short(unknown) if unknown else "")
     out = {"tokens": total, "estimated_tokens": estimated, "estimated_percent": share, "summary": summary,
            "by_tool": by_tool, "by_model": by_model}
+    if cwt_by_model:
+        out.update(cwt=cwt, cwt_by_model=cwt_by_model, cwt_unknown_tokens=unknown)
     if empty:
         out["turns_with_nothing_to_estimate_from"] = empty
     return out

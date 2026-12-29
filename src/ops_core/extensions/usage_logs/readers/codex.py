@@ -10,6 +10,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ops_core.extensions.usage_logs import cwt
 from ops_core.extensions.usage_logs.turn import Turn, parse_ts, recent_files
 
 NAME = "codex"
@@ -96,6 +97,9 @@ def _thread(path, root, seen, problems):
                                                           + int(usage.get("cache_write_input_tokens") or 0)
                                                           + int(usage.get("output_tokens") or 0))
                 current.cache_read += cached
+                cwt.add(current, model or current.model, fresh=int(usage.get("input_tokens") or 0) - cached,
+                        write=int(usage.get("cache_write_input_tokens") or 0), cache_read=cached,
+                        output=int(usage.get("output_tokens") or 0))
     if totals and not counted:
         problems.append("%s: has token totals but no token_usage_record; this record format is not read" % path.name)
         return []

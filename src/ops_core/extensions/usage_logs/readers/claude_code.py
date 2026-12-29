@@ -10,6 +10,7 @@ import os
 import re
 from pathlib import Path
 
+from ops_core.extensions.usage_logs import cwt
 from ops_core.extensions.usage_logs.turn import Turn, parse_ts, recent_files
 
 NAME = "claude_code"
@@ -71,6 +72,11 @@ def _add_answer(turn, message, seen, unmeasured):
             turn.tokens = (turn.tokens or 0) + sum(
                 int(usage.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "output_tokens"))
             turn.cache_read += int(usage.get("cache_read_input_tokens") or 0)
+            written = int(usage.get("cache_creation_input_tokens") or 0)
+            long = min(written, int((usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0))
+            cwt.add(turn, message.get("model"), fresh=int(usage.get("input_tokens") or 0), write=written - long,
+                    write_long=long, cache_read=int(usage.get("cache_read_input_tokens") or 0),
+                    output=int(usage.get("output_tokens") or 0))
         turn.model = turn.model or message.get("model")
     elif not usage:                      # an answer without a number: its text is what an estimate can use
         unmeasured.add(id(turn))
