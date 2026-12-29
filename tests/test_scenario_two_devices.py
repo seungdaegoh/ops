@@ -34,11 +34,11 @@ class TwoDevicesTest(TempRoot):
         self.assertEqual([r["recorded"] for r in report], [1, 0])
         # decision 1 under the personal limit of 100M tokens, decision 2 after the limit drops to 50M the same week
         d1 = gate.evaluate(self.ctx("2026-11-30T10:31:00" + TZ), [10_000_000], collection=report)
-        lowered = [("server", {"limits": {"tokens_m": 50}})]
+        lowered = [("server", {"limits": {"cwt_m": 50}})]
         d2 = gate.evaluate(self.ctx("2026-11-30T10:32:00" + TZ, layers=lowered), [10_000_000], collection=report)
         self.assertEqual((d1["allowed"], d2["allowed"]), (True, False))      # 40 + 20 expected > 50
         lines = [json.loads(l) for l in gate.decisions_path(self.ctx()).read_text(encoding="utf-8").splitlines()]
-        self.assertEqual([l["limits"]["tokens"] for l in lines], [100_000_000, 50_000_000])
+        self.assertEqual([l["limits"]["cwt"] for l in lines], [100_000_000, 50_000_000])
         self.assertEqual([[s[0] for s in l["config_sources"]] for l in lines],
                          [["defaults", "legacy settings"], ["defaults", "legacy settings", "server"]])
 

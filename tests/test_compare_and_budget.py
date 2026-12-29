@@ -35,8 +35,8 @@ class CompareAndBudgetTest(PluginCase):
         data["limits"] = {"tokens": 1}
         config.write_text(json.dumps(data), encoding="utf-8")
         self.ok("ledger", "record", "--id", "seed", "--tokens", "100", "--hours", "0", "--source", "test")
-        self.assertIn("token limit is used up", self.cli("step", "begin", "work").stderr)
-        self.assertIn("token limit is used up", self.cli("step", "role", work, "diagnose-work", "--input", "finding.md").stderr)
+        self.assertIn("CWT limit is used up", self.cli("step", "begin", "work").stderr)
+        self.assertIn("CWT limit is used up", self.cli("step", "role", work, "diagnose-work", "--input", "finding.md").stderr)
         self.assertEqual(self.cli("step", "end", "talk").returncode, 0)
 
 

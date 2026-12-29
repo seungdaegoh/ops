@@ -24,37 +24,41 @@ from ops_core.core import tz
 
 
 def decide(config, ledger, values, calls=1, hours_used=None, day_used=None):
-    """`config`: needs mode, limits (raw tokens), optional daily_limits. `day_used`: (tokens, hours) of today, or None."""
+    """`config`: needs mode, limits (raw CWT), optional daily_limits. `day_used`: (CWT, hours) of today, or None. Call samples are
+    in tokens; the recorded work says how many CWT a token has been."""
     if calls < 1:
         raise ValueError("calls must be positive")
     limits = config["limits"]
-    limit = limits.get("tokens")
+    limit = limits.get("cwt")
     daily = config.get("daily_limits") or {}
-    if not values and (limit is not None or daily.get("tokens") is not None):
+    if not values and (limit is not None or daily.get("cwt") is not None):
         return {"allowed": False, "reason": "no_samples"}
     average = sum(values) / len(values) if values else 0
     expected = math.ceil(average * 2 * calls)
+    ratio = led.cwt_per_token(ledger)
+    expected_cwt = math.ceil(expected * ratio)
+    used_cwt = led.week_cwt(ledger)
     reserved = sum(r["tokens"] for r in ledger.get("reservations", []))
-    remaining = None if limit is None else limit - ledger["actual"]["tokens"] - reserved
+    remaining = None if limit is None else limit - used_cwt - math.ceil(reserved * ratio)
     hours = limits.get("execution_hours")
     if hours_used is None:
         hours_used = ledger["actual"]["execution_hours"]
     blocked = []
     if config["mode"] != "autonomous":
         blocked.append("mode")
-    if remaining is not None and remaining < expected:
-        blocked.append("tokens_week")
+    if remaining is not None and remaining < expected_cwt:
+        blocked.append("cwt_week")
     if hours is not None and not hours_used < hours:
         blocked.append("hours_week")
     if day_used is not None:
-        if daily.get("tokens") is not None and day_used[0] + expected > daily["tokens"]:
-            blocked.append("tokens_day")
+        if daily.get("cwt") is not None and day_used[0] + expected_cwt > daily["cwt"]:
+            blocked.append("cwt_day")
         if daily.get("execution_hours") is not None and not day_used[1] < daily["execution_hours"]:
             blocked.append("hours_day")
     allowed = not blocked
     return dict(allowed=allowed, reason="ok" if allowed else "paused_or_budget_insufficient", blocked_by=blocked,
                 samples=len(values), calls=calls, average_tokens=average, expected_tokens=expected,
-                used_tokens=ledger["actual"]["tokens"], reserved_tokens=reserved, remaining_tokens=remaining,
+                used_tokens=ledger["actual"]["tokens"], reserved_tokens=reserved, expected_cwt=expected_cwt, used_cwt=used_cwt, remaining_cwt=remaining,
                 basis="historical_input_output_estimate" if values else "no_call_history")
 
 
@@ -70,15 +74,15 @@ def spent(ctx, registry):
         return []
     cfg = ctx.config.data
     reasons = []
-    weekly = cfg["limits"].get("tokens")
-    if weekly is not None and ledger["actual"]["tokens"] >= weekly:
-        reasons.append("this week's token limit is used up (%d of %d)" % (ledger["actual"]["tokens"], weekly))
-    daily = (cfg.get("daily_limits") or {}).get("tokens")
+    weekly = cfg["limits"].get("cwt")
+    if weekly is not None and led.week_cwt(ledger) >= weekly:
+        reasons.append("this week's CWT limit is used up (%d of %d)" % (led.week_cwt(ledger), weekly))
+    daily = (cfg.get("daily_limits") or {}).get("cwt")
     if daily is not None:
         low = tz.day_start(ctx.now, cfg["timezone"], (cfg.get("reset") or {}).get("time", "00:00"), cfg.get("fixed_zones"))
-        used = led.used_between(ledger, low, low + timedelta(days=1))[0]
+        used = led.cwt_between(ledger, low, low + timedelta(days=1))
         if used >= daily:
-            reasons.append("today's token limit is used up (%d of %d)" % (used, daily))
+            reasons.append("today's CWT limit is used up (%d of %d)" % (used, daily))
     return reasons
 
 
@@ -128,12 +132,14 @@ def evaluate(ctx, values, calls=1, hours_used=None, hours_basis=None, collection
     day_low = tz.day_start(ctx.now, cfg["timezone"], (cfg.get("reset") or {}).get("time", "00:00"), cfg.get("fixed_zones"))
     from datetime import timedelta
     day_used = led.used_between(ledger, day_low, day_low + timedelta(days=1)) if cfg.get("daily_limits") else None
-    if day_used is not None and times is not None:
-        day_used = (day_used[0], times["day"]["b"])
+    if day_used is not None:
+        day_used = (led.cwt_between(ledger, day_low, day_low + timedelta(days=1)),
+                    times["day"]["b"] if times is not None else day_used[1])
     result = decide(cfg, ledger, values, calls, hours_used, day_used)
     if basis and "samples" in result:
         result["basis"] = basis
-    warnings = list(warnings or []) + ["usage source %s failed: %s (usage may be under-counted)" % (r["source"], r["error"])
+    warnings = list(warnings or []) + ["%s is read as the CWT limit: rename it to cwt_m" % name
+                                       for name in cfg.get("old_limit_names", ())] + ["usage source %s failed: %s (usage may be under-counted)" % (r["source"], r["error"])
                                        for r in (collection or []) if not r["ok"]]
     estimated = sum(1 for e in led.all_events(ledger) if "spans" not in e and e["execution_hours"] > 0)
     record = {"at": ctx.now.isoformat(), "allowed": result["allowed"], "reason": result["reason"],
@@ -159,6 +165,8 @@ def record_usage(ctx, ledger, result, module, id, hours, tokens=None):
     event = make_event(id, prior["at"] if prior else ctx.now, tokens=tokens if tokens is not None else result["expected_tokens"],
                        execution_hours=hours, source="ops_core.gate:" + module,
                        basis="reported_usage" if tokens is not None else "average_x2_estimate")
+    if tokens is None:
+        event.update(cwt=result["expected_cwt"], cwt_unknown_tokens=0)
     ledger = led.write_ledger(ctx, event)
     result.update(recorded=event, used_tokens=ledger["actual"]["tokens"])
     return ledger

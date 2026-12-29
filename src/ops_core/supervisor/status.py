@@ -5,10 +5,11 @@ shown. Collection state is what the last `ledger sync` reported; a source never 
 different from measured zero usage.
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ops_core.ext import attention
 from ops_core.ext.stacks import StackStore
+from ops_core.core import tz
 from ops_core.ledger import ai_time, ledger as led, user_time
 from ops_core.plan import PlanStore, project
 from ops_core.plan.views import ViewStore
@@ -94,8 +95,12 @@ def _short(tokens):
     return "%.1fM" % (tokens / 1e6) if tokens >= 100000 else "%.0fK" % (tokens / 1e3) if tokens >= 1000 else str(tokens)
 
 
-def _usage(ledger):
-    """This week's collected tokens by tool and model, and how much of them is an estimate."""
+def _totals(tokens, cwt, limit):
+    return "%s tokens, CWT %s%s" % (_short(tokens), _short(cwt), "" if limit is None else " of %s" % _short(limit))
+
+
+def _usage(ledger, ctx):
+    """This week's and today's tokens, the CWT the limits count, and the week by tool and model."""
     by_tool, by_model, total, estimated, empty = {}, {}, 0, 0, 0
     cwt_by_model, cwt, unknown = {}, 0, 0
     for event in ledger.get("events", []):
@@ -116,10 +121,16 @@ def _usage(ledger):
             model = event.get("model") or "unknown"
             by_model[model] = by_model.get(model, 0) + tokens
     share = round(100 * estimated / total) if total else 0
-    summary = _short(total) + (" (about %d%% estimated)" % share if estimated else "")
-    if cwt_by_model:
-        summary += " / CWT " + _short(cwt) + (" (unknown for %s tokens)" % _short(unknown) if unknown else "")
-    out = {"tokens": total, "estimated_tokens": estimated, "estimated_percent": share, "summary": summary,
+    cfg = ctx.config.data
+    low = tz.day_start(ctx.now, cfg["timezone"], (cfg.get("reset") or {}).get("time", "00:00"), cfg.get("fixed_zones"))
+    high = low + timedelta(days=1)
+    week = {"tokens": total, "cwt": led.week_cwt(ledger), "cwt_limit": cfg["limits"].get("cwt")}
+    day = {"tokens": led.used_between(ledger, low, high)[0], "cwt": led.cwt_between(ledger, low, high),
+           "cwt_limit": (cfg.get("daily_limits") or {}).get("cwt")}
+    summary = "week %s; today %s" % (_totals(total, week["cwt"], week["cwt_limit"]), _totals(day["tokens"], day["cwt"], day["cwt_limit"]))
+    summary += " (about %d%% estimated)" % share if estimated else ""
+    summary += " (no weights for %s tokens, counted one for one)" % _short(unknown) if cwt_by_model and unknown else ""
+    out = {"tokens": total, "estimated_tokens": estimated, "estimated_percent": share, "summary": summary, "week": week, "day": day,
            "by_tool": by_tool, "by_model": by_model}
     if cwt_by_model:
         out.update(cwt=cwt, cwt_by_model=cwt_by_model, cwt_unknown_tokens=unknown)
@@ -143,7 +154,7 @@ def build(ctx, registry):
     return {
         "now": ctx.now.isoformat(),
         "ledger": {"week_start": ledger["week_start"], "next_reset": ledger["next_reset"], "actual": ledger["actual"], "limits": ledger["limits"]},
-        "usage": _usage(ledger),
+        "usage": _usage(ledger, ctx),
         "ai_time": {name: {k: ai[name][k] for k in ("start", "a", "b", "parallel", "events", "estimated")} for name in ("week", "day")},
         "person_time": _person_time(ctx),
         "work": _work(ctx, registry),

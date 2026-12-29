@@ -65,9 +65,9 @@ class GateCliTest(TempRoot):
     def test_a_machine_without_any_call_history_estimates_zero_and_a_null_token_limit_never_blocks(self):
         code, r, _ = self.run_gate(self.registry(), "--module", "clarify")
         self.assertEqual((code, r["allowed"], r["expected_tokens"], r["basis"]), (0, True, 0, "no_call_history"))
-        self.settings["limits"] = {"tokens_m": None, "execution_hours": None}
+        self.settings["limits"] = {"cwt_m": None, "execution_hours": None}
         code, r, _ = self.run_gate(self.registry(), "--module", "clarify")
-        self.assertEqual((code, r["allowed"], r["remaining_tokens"]), (0, True, None))
+        self.assertEqual((code, r["allowed"], r["remaining_cwt"]), (0, True, None))
 
     def test_a_failing_history_never_blocks_by_itself_it_warns_and_falls_back(self):
         reg = self.registry()
@@ -114,7 +114,7 @@ class GateCliTest(TempRoot):
         self.assertIn("--tokens is required", err)
 
     def test_record_is_not_blocked_by_the_limits_the_call_already_happened(self):
-        self.settings["limits"] = {"tokens_m": 0.001, "execution_hours": 1}
+        self.settings["limits"] = {"cwt_m": 0.001, "execution_hours": 1}
         code, r, _ = self.run_gate(self.registry(), "--sample", "5000", "--record", "--id", "late", "--hours", "1", "--tokens", "9000")
         self.assertEqual((code, r["allowed"], r["used_tokens"]), (0, False, 9000))
 

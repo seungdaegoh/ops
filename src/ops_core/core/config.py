@@ -7,8 +7,10 @@ Layers, later ones win, merged key by key (dicts merge, lists are replaced as a 
   4. workspace `ops.json` (the user's settings)
   5. injected layers and `--config` / $OPS_CONFIG (server-owned settings win)
 
-Token limits can be written in millions (`tokens_m: 100`) or raw (`tokens: 100000000`); inside one layer `tokens_m` wins.
-Each layer is normalized to raw tokens *before* merging, so a later `tokens` correctly replaces an earlier `tokens_m`.
+Usage is limited in CWT (cost-weighted tokens, extensions/usage_logs/cwt_weights.json), written in millions (`cwt_m: 100`) or
+raw (`cwt: 100000000`); inside one layer `cwt_m` wins. There is no separate token limit. The former names `tokens_m` and
+`tokens` are still read, as the CWT limit with the same number, so that an old file never loses its limit.
+Each layer is normalized to raw CWT *before* merging, so a later `cwt` correctly replaces an earlier `cwt_m`.
 A broken JSON file or an invalid number raises ConfigError instead of being ignored, so a typo cannot loosen a limit.
 """
 import copy
@@ -19,14 +21,15 @@ from pathlib import Path
 
 MILLION = 1_000_000
 LIMIT_BLOCKS = ("limits", "daily_limits")      # weekly and daily budgets
-LIMIT_KEYS = ("tokens", "execution_hours")
+LIMIT_KEYS = ("cwt", "execution_hours")
+OLD_LIMIT_KEYS = ("tokens_m", "tokens")
 
 DEFAULTS = {
     "timezone": "UTC",
     "policy_version": "default",
     "mode": "autonomous",
-    "limits": {"tokens": 100 * MILLION, "execution_hours": None},
-    "daily_limits": {"tokens": None, "execution_hours": None},
+    "limits": {"cwt": 100 * MILLION, "execution_hours": None},
+    "daily_limits": {"cwt": None, "execution_hours": None},
     "run_limits": {"execution_hours": None},   # one autonomous work, from its last start or resume
     "reset": {"day": "Monday", "time": "00:00"},
     "fixed_zones": {},
@@ -51,17 +54,19 @@ def _number(value, name):
 
 
 def normalize_limits(limits):
-    """A copy of `limits` with `tokens_m` (millions) replaced by raw `tokens`; only keys that are present are returned."""
+    """A copy of `limits` with the usage limit as raw `cwt`; only keys that are present are returned."""
     if limits is None:
         return {}
     if not isinstance(limits, dict):
         raise ConfigError("limits must be a JSON object")
-    out = {k: v for k, v in limits.items() if k != "tokens_m"}
-    if "tokens_m" in limits:
-        m = _number(limits["tokens_m"], "limits.tokens_m")
-        out["tokens"] = None if m is None else int(round(m * MILLION))
-    elif "tokens" in limits:
-        out["tokens"] = _number(limits["tokens"], "limits.tokens")
+    out = {k: v for k, v in limits.items() if k not in ("cwt_m",) + OLD_LIMIT_KEYS}
+    for name in ("cwt_m", "cwt") + OLD_LIMIT_KEYS:          # the first one present wins
+        if name in limits:
+            value = _number(limits[name], "limits." + name)
+            if value is not None and name.endswith("_m"):
+                value = int(round(value * MILLION))
+            out["cwt"] = value
+            break
     if "execution_hours" in limits:
         out["execution_hours"] = _number(limits["execution_hours"], "limits.execution_hours")
     return out
@@ -75,6 +80,12 @@ def deep_merge(base, over):
         else:
             out[key] = copy.deepcopy(value)
     return out
+
+
+def old_limit_names(layer):
+    """The former token-limit names a settings layer still uses."""
+    return ["%s.%s" % (block, name) for block in LIMIT_BLOCKS for name in OLD_LIMIT_KEYS
+            if isinstance(layer.get(block), dict) and name in layer[block] and not {"cwt", "cwt_m"} & set(layer[block])]
 
 
 def _normalized(layer):
@@ -122,22 +133,28 @@ def load_config(root, config_path=None, layers=(), cwd=None, environ=None):
     """
     environ = os.environ if environ is None else environ
     data = copy.deepcopy(DEFAULTS)
+    old = []
+
+    def layered(layer):
+        old.extend(old_limit_names(layer))
+        return _normalized(layer)
+
     sources = [("defaults", None)]
     root = Path(root)
     legacy = root / "release_ops.json"
     modern = root / "ops.json"
     if legacy.is_file():
-        data = deep_merge(data, _normalized(read_json_object(legacy)))
+        data = deep_merge(data, layered(read_json_object(legacy)))
         sources.append(("legacy settings", legacy.resolve()))
     local = Path(cwd if cwd is not None else Path.cwd()) / "config.json"
     if local.is_file():
-        data = deep_merge(data, _normalized(read_json_object(local)))
+        data = deep_merge(data, layered(read_json_object(local)))
         sources.append(("./config.json", local.resolve()))
     if modern.is_file():
-        data = deep_merge(data, _normalized(read_json_object(modern)))
+        data = deep_merge(data, layered(read_json_object(modern)))
         sources.append(("ops.json", modern.resolve()))
     for label, layer in layers:
-        data = deep_merge(data, _normalized(layer))
+        data = deep_merge(data, layered(layer))
         sources.append((label, None))
     chosen = config_path or environ.get("OPS_CONFIG")
     if chosen:
@@ -145,7 +162,7 @@ def load_config(root, config_path=None, layers=(), cwd=None, environ=None):
         if not server_path.is_file():
             raise ConfigError("settings file not found: %s" % server_path)
         if not any(path == server_path.resolve() for _, path in sources if path):
-            data = deep_merge(data, _normalized(read_json_object(server_path)))
+            data = deep_merge(data, layered(read_json_object(server_path)))
             sources.append(("server settings", server_path.resolve()))
     data["limits"] = normalize_limits(data.get("limits"))
     data["daily_limits"] = normalize_limits(data.get("daily_limits"))
@@ -156,4 +173,5 @@ def load_config(root, config_path=None, layers=(), cwd=None, environ=None):
     rounds = data.get("max_rounds")
     if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1:
         raise ConfigError("max_rounds must be a whole number of 1 or more, got %r" % (rounds,))
+    data["old_limit_names"] = sorted(set(old))
     return Config(data, sources)

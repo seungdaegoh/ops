@@ -122,6 +122,33 @@ def all_events(ledger):
     return list(ledger.get("events", [])) + [e for h in ledger.get("history", []) for e in h.get("events", [])]
 
 
+def counted_tokens(event):
+    return event["tokens"] if event.get("tokens_known", True) else 0
+
+
+def weighted(event):
+    """What one event counts toward a CWT limit: its CWT, plus the tokens whose model has no weights counted one for one, so
+    that an unknown model (or a record older than CWT) is never outside the limit."""
+    if event.get("cwt") is None:
+        return counted_tokens(event)
+    return event["cwt"] + event.get("cwt_unknown_tokens", 0)
+
+
+def week_cwt(ledger):
+    """This week's CWT as the limit counts it."""
+    return ledger["actual"]["tokens"] + sum(weighted(e) - counted_tokens(e) for e in ledger.get("events", []))
+
+
+def cwt_between(ledger, low, high):
+    return sum(weighted(e) for e in all_events(ledger) if low <= datetime.fromisoformat(e["at"]) < high)
+
+
+def cwt_per_token(ledger):
+    """How many CWT one token of the recorded work was, to turn a call estimate in tokens into CWT. 1 while nothing tells."""
+    rows = [e for e in all_events(ledger) if e.get("cwt") is not None and counted_tokens(e) > 0]
+    return sum(weighted(e) for e in rows) / sum(counted_tokens(e) for e in rows) if rows else 1.0
+
+
 def used_between(ledger, low, high):
     """(tokens, hours) of the events whose `at` lies in [low, high): the daily budget is a sum over a day window."""
     tokens = hours = 0

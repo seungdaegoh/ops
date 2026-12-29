@@ -86,7 +86,9 @@ class UsageLogsTest(unittest.TestCase):
         # sonnet: 1000 + 300*1.25 + 100*2 + 2000*0.05 + 200*5 = 2675; haiku: 1000*0.05 + 100*0.25 = 75
         self.assertEqual((event["cwt"], event["cwt_unknown_tokens"], event["tokens"]), (2750, 500, 3200))
         self.assertEqual(status["usage"]["cwt"], 2750)
-        self.assertEqual(status["usage"]["summary"], "3K / CWT 3K (unknown for 500 tokens)")
+        self.assertEqual((status["usage"]["week"]["tokens"], status["usage"]["week"]["cwt"]), (3200, 3250))
+        self.assertEqual(status["usage"]["summary"].split("; ")[0], "week 3K tokens, CWT 3K of 100.0M")
+        self.assertIn("(no weights for 500 tokens, counted one for one)", status["usage"]["summary"])
 
     def claude_session(self):
         usage = {"input_tokens": 1000, "cache_creation_input_tokens": 0, "output_tokens": 200, "cache_read_input_tokens": 50}

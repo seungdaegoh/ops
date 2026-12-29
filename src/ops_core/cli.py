@@ -288,7 +288,7 @@ def _print_limits(ctx):
     person = user_time.deep_settings(ctx)
     day, week = ctx.config.limits("daily_limits"), ctx.config.limits()
     print("user time:  daily %s, weekly %s" % (_duration(person["daily_minutes"]), _duration(person["weekly_minutes"])))
-    for label, key, show in (("tokens:", "tokens", "{:,}".format), ("AI hours:", "execution_hours", "{:g}h".format)):
+    for label, key, show in (("CWT:", "cwt", "{:,}".format), ("AI hours:", "execution_hours", "{:g}h".format)):
         values = ["no limit" if block[key] is None else show(block[key]) for block in (day, week)]
         print("%-11s daily %s, weekly %s" % (label, values[0], values[1]))
 

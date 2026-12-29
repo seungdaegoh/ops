@@ -29,19 +29,19 @@ def test_setup_shows_the_default_limits_without_asking(tmp_path, capsys):
     assert main(["--root", str(root), "setup", "--tools", "none"]) == 0
     out = capsys.readouterr().out
     assert "user time:  daily 1h 30m, weekly 7h" in out
-    assert "tokens:     daily no limit, weekly 100,000,000" in out
+    assert "CWT:        daily no limit, weekly 100,000,000" in out
     assert "set a token limit" not in out
     config = json.loads((root / "ops.json").read_text())
     assert config["user_time"] == {"daily_minutes": 90, "weekly_minutes": 420}
-    assert config["limits"]["tokens_m"] == 100 and config["daily_limits"]["tokens_m"] is None
+    assert config["limits"]["cwt_m"] == 100 and config["daily_limits"]["cwt_m"] is None
 
     config["user_time"]["daily_minutes"] = None
-    config["limits"]["tokens_m"] = None
+    config["limits"]["cwt_m"] = None
     (root / "ops.json").write_text(json.dumps(config))
     assert main(["--root", str(root), "setup", "--tools", "none"]) == 0
     out = capsys.readouterr().out
     assert "user time:  daily no limit, weekly 7h" in out
-    assert "tokens:     daily no limit, weekly no limit" in out
+    assert "CWT:        daily no limit, weekly no limit" in out
 
 
 def test_setup_refuses_to_claim_existing_ops_and_preserves_everything(tmp_path, capsys):

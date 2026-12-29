@@ -10,7 +10,7 @@ A small, dependency-free core for tracking AI-assisted work: **work records**, a
 - **Work record** — start / pause / resume / finish for one unit of work; append-only events, safe to repeat.
 - **Usage ledger** — tokens and AI hours per budget week. Recording is idempotent by event id, so the same run reported
   twice (two collectors, two devices) is counted once.
-- **Budget gate** — weekly and daily limits for tokens and AI hours. Every decision is appended to a decision log with the
+- **Budget gate** — weekly and daily limits for CWT (cost-weighted tokens) and AI hours. Every decision is appended to a decision log with the
   settings that were in force, so you can later explain why work was allowed or blocked.
 - **Plug-ins** — usage collectors, status sections, hooks and commands attach through a registry. The core never imports
   a plug-in. A collector that fails is reported and never blocks work; a failure is not treated as zero usage.
@@ -75,7 +75,7 @@ written beside the Core source; `.gitignore` excludes those generated records.
 `./setup` is safe to repeat and preserves tracked source files. It supports
 `--state-dir` and `--view` when paths are already in use. Setup asks nothing: it
 prints the limits in force. Core declares one cycle itself, `core` (step `talk` attended, step `work` autonomous), so person time is counted even with nothing added; `talk` and `work` are reserved step names. By default a person's attended time is limited to
-1h 30m a day and 7h a week (`user_time`), and tokens to 100M a week. Daily
+1h 30m a day and 7h a week (`user_time`), and CWT (cost-weighted tokens) to 100M a week. Daily
 tokens and AI hours have no limit.
 Change them in the generated `ops.json` if you need to.
 
@@ -362,7 +362,9 @@ tokens, so it can be low.
 `status` also shows CWT (cost-weighted tokens) beside the tokens: each response's input, cache writes, cache reads and output
 times the weights of its model (`extensions/usage_logs/cwt_weights.json`, with the date the prices were checked), where one
 `claude-sonnet-5-6` input token is 1. Cache reads are in CWT but not in the token total, so CWT can be the larger number. A model
-without weights is shown as unknown. CWT is for information: limits stay in tokens and time.
+without weights is shown as unknown. **Limits are in CWT and time only** (`limits.cwt_m`, `daily_limits.cwt_m`, in millions); the tokens of the week and of today
+are shown, never limited. A token whose model has no weights, and a record made before CWT, counts as 1 CWT. Call estimates
+in tokens are turned into CWT by what the recorded work has been. The former `tokens_m` is read as the CWT limit, with a warning.
 
 For another tool or script, write one line per finished turn to the inbox:
 

@@ -37,7 +37,7 @@ class SupervisorServiceTest(TempRoot):
             begin_step(self.ctx(), self.registry(), "unknown")
 
     def test_gate_collects_usage_automatically_before_call(self):
-        self.settings["limits"]["tokens_m"] = 0.0001
+        self.settings["limits"]["cwt_m"] = 0.0001
         self.write_settings()
         result = gate_ai_call(self.ctx(), self.setup_registry(), "coding")
         self.assertFalse(result["allowed"])

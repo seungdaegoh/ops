@@ -72,7 +72,7 @@ class LedgerTest(TempRoot):
 
 
 class GateTest(TempRoot):
-    base = {"mode": "autonomous", "limits": {"tokens": 1000, "execution_hours": 10}}
+    base = {"mode": "autonomous", "limits": {"cwt": 1000, "execution_hours": 10}}
 
     def led(self, tokens=0, hours=0):
         return {"actual": {"tokens": tokens, "execution_hours": hours}, "reservations": []}
@@ -80,16 +80,16 @@ class GateTest(TempRoot):
     def test_decide_cases(self):
         self.assertTrue(gate.decide(self.base, self.led(10, 1), [100, 200])["allowed"])
         r = gate.decide(self.base, self.led(900, 1), [100])
-        self.assertEqual((r["allowed"], r["blocked_by"]), (False, ["tokens_week"]))
+        self.assertEqual((r["allowed"], r["blocked_by"]), (False, ["cwt_week"]))
         self.assertEqual(gate.decide(self.base, self.led(10, 60), [100], hours_used=1.0)["allowed"], True)   # B judged
         self.assertEqual(gate.decide(self.base, self.led(10, 60), [100])["blocked_by"], ["hours_week"])      # A fallback
         self.assertEqual(gate.decide(self.base, self.led(), [])["reason"], "no_samples")
-        unset = {"mode": "autonomous", "limits": {"tokens": None, "execution_hours": None}}
+        unset = {"mode": "autonomous", "limits": {"cwt": None, "execution_hours": None}}
         self.assertTrue(gate.decide(unset, self.led(10**12), [10**9])["allowed"])      # a null token limit never blocks
         self.assertTrue(gate.decide(unset, self.led(), [])["allowed"])                 # nothing to estimate against
-        day_only = dict(unset, daily_limits={"tokens": 300, "execution_hours": None})
+        day_only = dict(unset, daily_limits={"cwt": 300, "execution_hours": None})
         self.assertEqual(gate.decide(day_only, self.led(), [])["reason"], "no_samples")
-        self.assertEqual(gate.decide(day_only, self.led(), [200], day_used=(0, 0))["blocked_by"], ["tokens_day"])
+        self.assertEqual(gate.decide(day_only, self.led(), [200], day_used=(0, 0))["blocked_by"], ["cwt_day"])
         self.assertEqual(gate.decide({"mode": "paused", "limits": self.base["limits"]}, self.led(), [1])["blocked_by"], ["mode"])
 
     def test_reservations_reduce_what_is_left(self):
@@ -97,10 +97,17 @@ class GateTest(TempRoot):
         ledger["reservations"] = [{"tokens": 950}]
         self.assertFalse(gate.decide(self.base, ledger, [100])["allowed"])
 
+    def test_the_limit_is_in_cwt(self):
+        ledger = self.led(tokens=100)
+        ledger["events"] = [{"id": "a", "tokens": 100, "cwt": 900, "cwt_unknown_tokens": 20, "execution_hours": 0,
+                             "at": "2026-12-01T00:00:00+09:00"}]
+        r = gate.decide(self.base, ledger, [10])          # used 920 CWT; the call is 20 tokens at 9.2 CWT each
+        self.assertEqual((r["used_cwt"], r["expected_cwt"], r["blocked_by"]), (920, 184, ["cwt_week"]))
+
     def test_daily_limits(self):
-        cfg = dict(self.base, daily_limits={"tokens": 300, "execution_hours": 2})
+        cfg = dict(self.base, daily_limits={"cwt": 300, "execution_hours": 2})
         self.assertTrue(gate.decide(cfg, self.led(), [100], day_used=(0, 0))["allowed"])
-        self.assertEqual(gate.decide(cfg, self.led(), [100], day_used=(150, 0))["blocked_by"], ["tokens_day"])
+        self.assertEqual(gate.decide(cfg, self.led(), [100], day_used=(150, 0))["blocked_by"], ["cwt_day"])
         self.assertEqual(gate.decide(cfg, self.led(), [10], day_used=(0, 2.5))["blocked_by"], ["hours_day"])
 
     def test_evaluate_writes_a_decision_log_with_the_settings_in_force(self):
@@ -108,14 +115,14 @@ class GateTest(TempRoot):
         result = gate.evaluate(ctx, [100])
         self.assertTrue(result["allowed"])
         line = json.loads(gate.decisions_path(ctx).read_text(encoding="utf-8").splitlines()[0])
-        self.assertEqual((line["allowed"], line["policy_version"], line["limits"]["tokens"]), (True, "t1", 100_000_000))
+        self.assertEqual((line["allowed"], line["policy_version"], line["limits"]["cwt"]), (True, "t1", 100_000_000))
         self.assertEqual(line["config_sources"][1][0], "legacy settings")
 
     def test_daily_window_follows_the_reset_time(self):
-        self.settings["daily_limits"] = {"tokens": 100}
+        self.settings["daily_limits"] = {"cwt": 100}
         ctx = self.ctx("2026-11-30T05:00:00" + TZ)          # still the day that began 11-29 06:00
         led.write_ledger(ctx, usage("d1", 90, 0, "2026-11-29T20:00:00" + TZ))
-        self.assertEqual(gate.evaluate(ctx, [10])["blocked_by"], ["tokens_day"])
+        self.assertEqual(gate.evaluate(ctx, [10])["blocked_by"], ["cwt_day"])
         ctx2 = self.ctx("2026-11-30T07:00:00" + TZ)         # next day: the 90 no longer counts
         self.assertTrue(gate.evaluate(ctx2, [10])["allowed"])
 

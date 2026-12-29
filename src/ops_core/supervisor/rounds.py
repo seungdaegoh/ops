@@ -221,9 +221,9 @@ def run_begin(ctx, registry, request, note=lambda *_: None):
 
 
 def budget_exhausted(ctx, registry):
-    """Whether a token or AI-hour limit is used up: then no further round is started."""
+    """Whether a CWT or AI-hour limit is used up: then no further round is started."""
     result = gate.evaluate(ctx, [1], ledger=led.write_ledger(ctx), registry=registry)
-    return any(item.startswith(("tokens", "hours")) for item in result.get("blocked_by", []))
+    return any(item.startswith(("cwt", "hours")) for item in result.get("blocked_by", []))
 
 
 def run_checks(ctx, registry, request, last, note=lambda *_: None):

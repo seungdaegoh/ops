@@ -18,7 +18,7 @@ def subprocess_pythonpath(source):
 TZ = "+09:00"
 # A weekly reset on Sunday 06:00 in a fixed-offset zone: the same shape as a non-default deployment.
 SETTINGS = {"timezone": "Asia/Seoul", "policy_version": "t1", "reset": {"day": "Sunday", "time": "06:00"},
-            "limits": {"tokens_m": 100, "execution_hours": 50}}
+            "limits": {"cwt_m": 100, "execution_hours": 50}}
 
 
 def at(text):
