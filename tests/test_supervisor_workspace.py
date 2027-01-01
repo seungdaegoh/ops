@@ -12,7 +12,7 @@ def test_extension_references_are_installed_and_user_changes_are_preserved(tmp_p
     ctx = make_ctx(tmp_path / "project", tmp_path / "state")
     initialize_workspace(ctx, [])
     refs = ctx.state_dir / "skills" / "internal" / "manage-extension" / "references"
-    assert len(list(refs.glob("*.md"))) == 9
+    assert len(list(refs.glob("*.md"))) == 10
     target = refs / "role-improve.md"
     target.write_text("user changes", encoding="utf-8")
     with pytest.raises(ValueError, match="supporting instruction differs"):
