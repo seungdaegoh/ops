@@ -384,6 +384,11 @@ Only the part between the two `ops: talk` marks is updated; a file of yours with
 `setup` makes one command, `talk`. To type an attached skill as its own command, ask for it, or run
 `ops skill command add <name>...` (`list`, `remove`). The command goes through `talk` and only fixes the skill.
 
+When the configured plan file is a `todo.md` in an ancestor directory, `ops setup` also installs skill links in
+that directory's `.claude/skills` and `.agents/skills`. Open the ancestor as the agent workspace to use those skills and
+work on its other projects. The links reference the existing skill files and run commands from the original Ops
+workspace. Setup also links any existing Ops skill commands; newly registered commands get links when they are added.
+
 A plugin may declare in `plugin.json` the words it takes and the commands it brings. They are shown by `plugin inspect` and
 approved with the plugin; an update that adds any is approved again.
 

@@ -2,14 +2,18 @@
 import hashlib
 import json
 import os
+import shlex
 import tempfile
 from pathlib import Path
 
 from ops_core.core.lock import replace_atomic
+from ops_core.plan.owner import plan_location
+from ops_core.plan.view import DEFAULT_VIEW
 from ops_core.supervisor.skills import core_skill_root
 
 _MARKER = "<!-- pointer made by ops;"
 _LEGACY_MARKER = "<!-- pointer made by release-ops;"   # pointers written before the rename are still ours
+_LINK_MARKER = "<!-- workspace skill link made by ops;"
 
 
 def _ours(text):
@@ -19,6 +23,16 @@ _RETIRED_ENTRY_NAMES = ("supervise",)   # earlier names of the entry skill; rese
 _RETIRED_INTERNAL_NAMES = {"run": "execute-task", "wrap-up-run": "finalize-work",
                            "diagnose-run": "diagnose-work", "attach-stack": "manage-stack",
                            "create-extension": "manage-extension", "improve-extension-skill": "manage-extension"}
+
+
+def selected_tools(tools):
+    if tools == "auto":
+        return ["claude", "agents"]
+    selected = list(tools) if isinstance(tools, (list, tuple)) else [tools]
+    invalid = set(selected) - {"claude", "agents"}
+    if invalid:
+        raise ValueError("unsupported agent tool: %s" % sorted(invalid)[0])
+    return selected
 
 
 def initialize_workspace(ctx, tools="auto"):
@@ -53,14 +67,7 @@ def initialize_workspace(ctx, tools="auto"):
         _write_if_changed(target, source.read_bytes())
     _write_if_changed(manifest, json.dumps(hashes, sort_keys=True, indent=2).encode("utf-8"))
 
-    if tools == "auto":
-        selected = ["claude", "agents"]
-    else:
-        selected = list(tools) if isinstance(tools, (list, tuple)) else [tools]
-    invalid = set(selected) - {"claude", "agents"}
-    if invalid:
-        raise ValueError("unsupported agent tool: %s" % sorted(invalid)[0])
-
+    selected = selected_tools(tools)
     _remove_retired_entry(ctx, state_skills, selected)
     retired_internal = _remove_retired_internal(state_skills)
     master = state_skills / "talk" / "SKILL.md"
@@ -102,6 +109,56 @@ def run_command(ctx):
     """How `ops` is run from the workspace root; written into the pointers because `ops` may not be on PATH."""
     launcher = Path(__file__).resolve().parents[3] / "run.py"
     return "%s %s --root ." % ("python" if os.name == "nt" else "python3", _quoted(os.path.relpath(launcher, ctx.root).replace(os.sep, "/")))
+
+
+def plan_workspace(ctx):
+    """The ancestor an agent can open to see both the configured plan and this Ops workspace."""
+    chosen = plan_location(ctx.config)
+    if chosen:
+        plan = (ctx.root / Path(chosen).expanduser()).resolve()
+        if plan.name == DEFAULT_VIEW and plan.parent in ctx.root.parents:
+            return plan.parent
+    return None
+
+
+def _link_marker(root, ctx):
+    return "%s workspace: %s -->" % (_LINK_MARKER, ctx.root.relative_to(root).as_posix())
+
+
+def skill_link(ctx, pointer, master, *, remove=False):
+    """Expose an installed pointer at the plan workspace. Keep files belonging to users or other workspaces."""
+    root = plan_workspace(ctx)
+    if root is None:
+        return None, None
+    relative = pointer.relative_to(ctx.root)
+    target = root / relative
+    marker = _link_marker(root, ctx)
+    # Never follow a symlink in another workspace's agent directories.
+    if any(path.is_symlink() for path in (target, *target.parents) if path.is_relative_to(root) and path != root):
+        return None, str(target)
+    if target.exists():
+        if not target.is_file() or marker not in target.read_text(encoding="utf-8", errors="replace").splitlines():
+            return None, str(target)
+        if remove:
+            target.unlink()
+            return str(target), None
+    if remove:
+        return None, None
+
+    name = pointer.parent.name
+    work = ctx.root.relative_to(root).as_posix()
+    cd = _quoted(work) if os.name == "nt" else shlex.quote(work)
+    body = (
+        "---\nname: %s\n%s\n---\n\n%s\n"
+        "Read and follow the installed skill instructions at `%s` and the original skill at `%s`. "
+        "These paths are relative to the open workspace.\n"
+        "In the installed instructions, workspace-relative paths are based on `%s`. "
+        "Run its Ops commands from the open workspace with `cd %s && %s` followed by the arguments.\n"
+        % (name, _description(pointer), marker, pointer.relative_to(root).as_posix(),
+           os.path.relpath(master, root).replace(os.sep, "/"), work, cd, run_command(ctx))
+    )
+    _write_if_changed(target, body.encode("utf-8"))
+    return str(target), None
 
 
 def _write_if_changed(path, content):

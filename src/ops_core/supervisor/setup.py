@@ -10,8 +10,8 @@ from ops_core.ledger import user_time
 from ops_core.plan.owner import plan_owner
 from ops_core.plan.store import PlanStore
 from ops_core.plan.view import _MARKER, sync_view
-from ops_core.supervisor import instructions
-from ops_core.supervisor.workspace import initialize_workspace
+from ops_core.supervisor import instructions, tool_commands
+from ops_core.supervisor.workspace import initialize_workspace, plan_workspace, selected_tools, skill_link
 
 
 _CONFIG_TEMPLATE = {
@@ -63,6 +63,8 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
         current_path = Path(current).expanduser() if current else None
         if current_path and not current_path.is_absolute():
             current_path = root / current_path
+        if current_path is None and chosen == default == ctx.state_dir.resolve():
+            current_path = default
         if not current_path or current_path.resolve() != chosen:
             raise SetupConflict("ops.json already exists; set state_dir there before using --state-dir")
     if chosen.exists() and not _owned_ops(chosen):
@@ -152,6 +154,23 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
     skill_tools = [] if tools == "none" else tools
     skills = initialize_workspace(ctx, skill_tools)
     notes = instructions.install(root, add_instructions) if skill_tools else {"written": [], "waiting": [], "unreadable": []}
+    ancestor = plan_workspace(ctx) if skill_tools else None
+    if ancestor:
+        pointers = [(path, skills["master"]) for path in skills["pointers"]]
+        selected = {"." + tool for tool in selected_tools(skill_tools)}
+        pointers.extend((path, row["skill"]) for row in tool_commands.listed(ctx) for path in row["files"]
+                        if Path(path).relative_to(root).parts[0] in selected)
+        skills["not_written"] = []
+        for path, master in pointers:
+            try:
+                installed, conflict = skill_link(ctx, Path(path), master)
+            except OSError as exc:
+                skills["not_written"].append(str(exc))
+                continue
+            if installed:
+                skills["pointers"].append(installed)
+            if conflict:
+                skills["conflicts"].append(conflict)
     return {
         "root": str(root),
         "state_dir": str(state_root),
@@ -160,6 +179,7 @@ def setup_workspace(root, ctx, tools="auto", state_dir=None, view=None, environ=
         "todo_created": view_result["written"],
         "todo_conflict": view_result["conflict"],
         "plan_owner": owner,
+        "skill_workspace": str(ancestor) if ancestor else None,
         "skills": skills,
         "instructions": notes,
     }

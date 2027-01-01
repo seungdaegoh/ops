@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from ops_core.plugin.store import PluginStore
-from ops_core.supervisor.workspace import _MARKER, _write_if_changed, run_command
+from ops_core.supervisor.workspace import _MARKER, _write_if_changed, run_command, skill_link
 
 TOOLS = (".claude", ".agents")
 _DECLARED = re.compile(r"^%s declared command of plugin: (.+) -->$" % re.escape(_MARKER), re.MULTILINE)
@@ -72,6 +72,17 @@ def add(ctx, skills, names, declared_by=None, failed=None):
                 failed.append(str(pointer))
                 continue
             installed.append(str(pointer))
+            try:
+                linked, conflict = skill_link(ctx, pointer, skill["path"])
+            except OSError as exc:
+                if failed is None:
+                    raise
+                failed.append(exc.filename or str(pointer))
+                continue
+            if linked:
+                installed.append(linked)
+            if conflict:
+                conflicts.append(conflict)
     return installed, conflicts
 
 
@@ -160,6 +171,9 @@ def remove(ctx, names=None, below=None):
         if below is not None and not Path(row["skill"]).is_relative_to(Path(os.path.normpath(str(below)))):
             continue
         for path in map(Path, row["files"]):
+            linked, _ = skill_link(ctx, path, row["skill"], remove=True)
+            if linked:
+                removed.append(linked)
             path.unlink()
             try:
                 path.parent.rmdir()

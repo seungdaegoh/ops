@@ -42,8 +42,8 @@ def outside_note(ctx):
         path.resolve().relative_to(Path(ctx.root).resolve())
         return None
     except ValueError:
-        return ("the plan file is outside the workspace: add the folder %s to the agent's folders "
-                "(Claude Code: /add-dir, or the app's add-folder button)" % path.parent)
+        return ("the plan file is outside the Ops work folder. If your agent workspace does not already include it, "
+                "add the folder %s (Claude Code: /add-dir, or the app's add-folder button)" % path.parent)
 
 
 def same_claim(current, written):

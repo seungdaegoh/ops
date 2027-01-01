@@ -312,10 +312,14 @@ def _dispatch(ctx, registry, args, id_factory):
             print("plan file:  owned by %s; left as it is" % result["plan_owner"])
         else:
             print("plan view:  %s (%s)" % (result["todo_path"], "created/updated" if result["todo_created"] else "kept existing file"))
+        if result["skill_workspace"]:
+            print("skill workspace: %s" % result["skill_workspace"])
         for pointer in result["skills"]["pointers"]:
             print("skill:      %s" % pointer)
         for conflict in result["skills"]["conflicts"]:
             print("warning:    kept existing skill: %s" % conflict, file=sys.stderr)
+        for error in result["skills"].get("not_written", []):
+            print("warning:    could not write workspace skill link: %s" % error, file=sys.stderr)
         notes = result["instructions"]
         for path in notes["written"]:
             print("guidance:   %s" % path)

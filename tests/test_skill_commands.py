@@ -63,6 +63,40 @@ class SkillCommandTest(unittest.TestCase):
         self.assertEqual(len(ok(self.root, "skill", "command", "remove", "think-tasks")["removed"]), 2)
         self.assertEqual(ok(self.root, "skill", "command", "list")["commands"], [])
 
+    def test_setup_links_to_the_existing_installation_from_its_ancestor_todo(self):
+        ancestor = self.root.parent
+        todo = ancestor / "todo.md"
+        todo.write_text("# Shared todo\n", encoding="utf-8")
+        mine = ancestor / ".claude/skills/talk/SKILL.md"
+        mine.parent.mkdir(parents=True)
+        mine.write_text("my own talk\n", encoding="utf-8")
+        ok(self.root, "skill", "command", "add", "think-tasks")
+
+        settings = self.root / "ops.json"
+        config = json.loads(settings.read_text(encoding="utf-8"))
+        config["plan"] = {"file": "../todo.md"}
+        settings.write_text(json.dumps(config), encoding="utf-8")
+        ok(self.root, "setup")
+        ok(self.root, "setup")
+
+        talk = ancestor / ".agents/skills/talk/SKILL.md"
+        extension = ancestor / ".agents/skills/think-tasks/SKILL.md"
+        self.assertIn("project/ops/skills/talk/SKILL.md", talk.read_text(encoding="utf-8"))
+        linked = extension.read_text(encoding="utf-8")
+        self.assertIn("project/library/skills/think-tasks/SKILL.md", linked)
+        self.assertIn("cd project && ", linked)
+        self.assertIn("--root .", linked)
+        self.assertEqual(mine.read_text(encoding="utf-8"), "my own talk\n")
+        self.assertEqual(todo.read_text(encoding="utf-8"), "# Shared todo\n")
+        self.assertFalse((ancestor / "ops.json").exists())
+
+        ok(self.root, "skill", "command", "add", "run-tasks")
+        self.assertTrue((ancestor / ".claude/skills/run-tasks/SKILL.md").is_file())
+        ok(self.root, "stack", "detach", "library")
+        self.assertFalse(extension.exists())
+        self.assertFalse((ancestor / ".claude/skills/run-tasks/SKILL.md").exists())
+        self.assertTrue(talk.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
